@@ -706,7 +706,7 @@ class MainActivity : AppCompatActivity() {
         })
         val days = if (period == 1) 7 else Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
         val pendingRows = mutableListOf<Triple<TextView, ProgressBar, Pair<Long, Long>>>()
-        for (day in minOf(days, 30) downTo 1) {
+        for (day in days downTo 1) {
             val (s, e) = if (period == 2) dayOfMonthRange(day) else dayRange(day)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
