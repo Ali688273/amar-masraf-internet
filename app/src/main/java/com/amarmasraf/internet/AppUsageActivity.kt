@@ -56,7 +56,7 @@ class AppUsageActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(30), dp(24), dp(30))
-            setBackgroundColor(ThemeManager.color(this@AppUsageActivity, "background"))
+            background = Design3D.screenBackground(this@AppUsageActivity)
         }
         page.addView(TextView(this).apply {
             text = LanguageCalendar.text(this, "برای نمایش مصرف هر برنامه، دسترسی «آمار مصرف» را در تنظیمات اندروید فعال کنید.", "Enable Usage Access in Android settings to view per-app usage.")
@@ -76,7 +76,7 @@ class AppUsageActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(18), dp(16), dp(28))
-            setBackgroundColor(ThemeManager.color(this@AppUsageActivity, "background"))
+            background = Design3D.screenBackground(this@AppUsageActivity)
         }
 
         root.addView(TextView(this).apply {

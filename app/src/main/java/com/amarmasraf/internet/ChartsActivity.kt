@@ -30,7 +30,7 @@ class ChartsActivity:AppCompatActivity(){
  override fun onResume(){super.onResume();val settings=getSharedPreferences("settings", Context.MODE_PRIVATE);val selectedCalendar=settings.getString("calendar", "solar");val selectedLanguage=settings.getString("language", "system");if(appliedCalendar!=null&&(appliedCalendar!=selectedCalendar||appliedLanguage!=selectedLanguage)){appliedCalendar=selectedCalendar;appliedLanguage=selectedLanguage;build();return};if(permissionMissing&&UsageFeatureUtils.hasUsageAccess(this)){permissionMissing=false;build()}}
  private fun showPermissionScreen(){
   permissionMissing=true
-  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(24,30,24,30);setBackgroundColor(ThemeManager.color(this@ChartsActivity,"background"))}
+  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(24,30,24,30);background = Design3D.screenBackground(this@ChartsActivity)}
   root.addView(TextView(this).apply{text=LanguageCalendar.text(this, "برای محاسبه نمودارها، دسترسی «آمار مصرف» را در تنظیمات اندروید فعال کنید.", "Enable Usage Access in Android settings to calculate charts.");textSize=16f;gravity=Gravity.CENTER;setTextColor(ThemeManager.color(this@ChartsActivity,"text"))})
   root.addView(Button(this).apply{text=LanguageCalendar.text(this, "باز کردن تنظیمات دسترسی", "Open access settings");setOnClickListener{startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))}})
   setContentView(root)
@@ -47,7 +47,7 @@ class ChartsActivity:AppCompatActivity(){
  private fun build(){
   appliedCalendar = getSharedPreferences("settings", Context.MODE_PRIVATE).getString("calendar", "solar")
   appliedLanguage = getSharedPreferences("settings", Context.MODE_PRIVATE).getString("language", "system")
-  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,25,18,30);setBackgroundColor(ThemeManager.color(this@ChartsActivity, "background"))}
+  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,25,18,30);background = Design3D.screenBackground(this@ChartsActivity)}
   root.addView(TextView(this).apply{text=LanguageCalendar.text(this, "📊 نمودار و تاریخچه مصرف", "📊 Usage charts and history");textSize=22f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"));setPadding(0,0,0,15)})
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   actions.addView(Button(this).apply{text=LanguageCalendar.text(this, "⚙ امکانات", "⚙ Settings");setOnClickListener{startActivity(Intent(this@ChartsActivity,AdvancedUsageActivity::class.java))}})
@@ -92,12 +92,12 @@ class ChartsActivity:AppCompatActivity(){
   return Snapshot(hourly,mobile,wifi,currentMobile,currentWifi,previousTotal)
  }
  private fun tab(title:String,selected:Boolean,action:()->Unit)=CardView(this).apply{
-  radius=18f;setCardBackgroundColor(if(selected)ThemeManager.color(this@ChartsActivity, "primary")else ThemeManager.color(this@ChartsActivity, "card"))
+  radius=18f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(if(selected)ThemeManager.color(this@ChartsActivity, "primary")else ThemeManager.color(this@ChartsActivity, "card"))
   layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)};setOnClickListener{action()}
   addView(TextView(context).apply{text=title;textSize=12f;setTextColor(if(selected) Color.WHITE else ThemeManager.color(this@ChartsActivity, "text"));gravity=Gravity.CENTER;setPadding(8,14,8,14)})
  }
  private fun createHourly(values:List<Long>):CardView{
-  val card=CardView(this).apply{radius=20f;setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,18)}}
+  val card=CardView(this).apply{radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,18)}}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
   box.addView(TextView(this).apply{text=LanguageCalendar.text(this, "⏱ مصرف ساعتی امروز", "⏱ Today's hourly usage");textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
   val maxValue=values.maxOrNull()?.coerceAtLeast(1L)?:1L
@@ -111,7 +111,7 @@ class ChartsActivity:AppCompatActivity(){
   card.addView(box);return card
  }
  private fun createChart(title:String,data:List<Long>):CardView{
-  val card=CardView(this).apply{radius=20f;setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "card"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}}
+  val card=CardView(this).apply{radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "card"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
   box.addView(TextView(this).apply{text=title;textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
   val maxValue=data.maxOrNull()?.coerceAtLeast(1L)?:1L
@@ -126,7 +126,7 @@ class ChartsActivity:AppCompatActivity(){
   card.addView(box);return card
  }
  private fun summary(snapshot:Snapshot)=CardView(this).apply{
-  radius=20f;setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2)
+  radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2)
   val current=snapshot.currentMobile+snapshot.currentWifi
   val prior=snapshot.previousTotal
   val change=if(prior>0)((current-prior).toDouble()/prior*100.0) else 0.0

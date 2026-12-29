@@ -43,12 +43,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ir.tapsell.plus.TapsellPlus
-import ir.tapsell.plus.TapsellPlusBannerType
-import ir.tapsell.plus.AdRequestCallback
-import ir.tapsell.plus.AdShowListener
-import ir.tapsell.plus.model.TapsellPlusAdModel
-import ir.tapsell.plus.model.TapsellPlusErrorModel
 import java.util.Calendar
 import java.util.Locale
 
@@ -59,7 +53,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uploadSpeedTv: TextView
     private lateinit var contentLayout: LinearLayout
     private lateinit var bannerContainer: FrameLayout
-    private lateinit var nativeAdContainer: FrameLayout
 
     private var currentTab = 0 // 0: Mobile, 1: WiFi
     private var currentPeriod = 0 // 0: Today, 1: Week, 2: Month
@@ -108,7 +101,7 @@ class MainActivity : AppCompatActivity() {
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ThemeManager.color(this@MainActivity, "background"))
+            background = Design3D.screenBackground(this@MainActivity)
         }
 
         val scrollContainer = ScrollView(this).apply {
@@ -134,9 +127,9 @@ class MainActivity : AppCompatActivity() {
 
         val titleTv = TextView(this).apply {
             text = LanguageCalendar.text(this@MainActivity, "آمار مصرف اینترنت", "Internet Usage Stats")
-            textSize = 22f
+            textSize = 24f
             setTextColor(ThemeManager.color(this@MainActivity, "text"))
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Design3D.bold
         }
 
         val subTitleTv = TextView(this).apply {
@@ -146,6 +139,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 0)
         }
 
+        val headerIcon = TextView(this).apply {
+            text = "📶"; textSize = 26f; gravity = Gravity.CENTER
+            background = Design3D.accentGradient(this@MainActivity, 18)
+            layoutParams = LinearLayout.LayoutParams(Design3D.dp(this@MainActivity, 58), Design3D.dp(this@MainActivity, 58)).apply { setMargins(0, 0, Design3D.dp(this@MainActivity, 14), 0) }
+            elevation = Design3D.dp(this@MainActivity, 8).toFloat()
+        }
+        headerLayout.addView(headerIcon)
         titleLayout.addView(titleTv)
         titleLayout.addView(subTitleTv)
         headerLayout.addView(titleLayout)
@@ -177,12 +177,7 @@ class MainActivity : AppCompatActivity() {
             }
             mainLayout.addView(contentLayout)
 
-            nativeAdContainer = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = (12 * resources.displayMetrics.density).toInt()
-                }
-            }
-            mainLayout.addView(nativeAdContainer)
+            mainLayout.addView(createRewardedCard())
 
             refreshUI()
         }
@@ -193,23 +188,24 @@ class MainActivity : AppCompatActivity() {
         // Persistent bottom navigation for the app's main sections.
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(6, 8, 6, 8)
-            setBackgroundColor(ThemeManager.color(this@MainActivity, "dark"))
+            setPadding(10, 10, 10, 10)
+            background = Design3D.glass(this@MainActivity, 26)
+            elevation = Design3D.dp(this@MainActivity, 14).toFloat()
         }
-        navigation.addView(createNavigationButton("⌂\n" + LanguageCalendar.text(this, "خانه", "Home"), "primary") {
+        navigation.addView(createNavigationButton("🏠\n" + LanguageCalendar.text(this, "خانه", "Home"), "primary") {
             scrollContainer.smoothScrollTo(0, 0)
         })
-        navigation.addView(createNavigationButton("▦\n" + LanguageCalendar.text(this, "برنامه‌ها", "Apps"), "cardAlt") {
+        navigation.addView(createNavigationButton("📱\n" + LanguageCalendar.text(this, "برنامه‌ها", "Apps"), "cardAlt") {
             AdsManager.maybeShowInterstitial(this@MainActivity) {
                 startActivity(Intent(this@MainActivity, AppUsageActivity::class.java))
             }
         })
-        navigation.addView(createNavigationButton("▥\n" + LanguageCalendar.text(this, "نمودار", "Charts"), "cardAlt") {
+        navigation.addView(createNavigationButton("📊\n" + LanguageCalendar.text(this, "نمودار", "Charts"), "cardAlt") {
             AdsManager.maybeShowInterstitial(this@MainActivity) {
                 startActivity(Intent(this@MainActivity, ChartsActivity::class.java))
             }
         })
-        navigation.addView(createNavigationButton("⚙\n" + LanguageCalendar.text(this, "تنظیمات", "Settings"), "primary") {
+        navigation.addView(createNavigationButton("⚙️\n" + LanguageCalendar.text(this, "تنظیمات", "Settings"), "primary") {
             AdsManager.maybeShowInterstitial(this@MainActivity) {
                 startActivity(Intent(this@MainActivity, AdvancedUsageActivity::class.java))
             }
@@ -237,6 +233,8 @@ class MainActivity : AppCompatActivity() {
     private fun createNavigationButton(label: String, role: String, action: () -> Unit): CardView {
         return CardView(this).apply {
             radius = 14f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, role))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(3, 0, 3, 0) }
             setOnClickListener { action() }
@@ -252,8 +250,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initTapsell() {
+        AdsManager.prepareAdivery(this)
         AdsManager.attachPersistentBanner(this, bannerContainer)
-        if (::nativeAdContainer.isInitialized) AdsManager.attachNativeAd(this, nativeAdContainer)
         AdsManager.preloadTapsellInterstitial(this)
     }
 
@@ -316,7 +314,8 @@ class MainActivity : AppCompatActivity() {
         val refreshButton = Button(this).apply {
             text = LanguageCalendar.text(this@MainActivity, "↻ بروزرسانی آمار", "↻ Refresh usage")
             setTextColor(Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@MainActivity, "primary"))
+            background = Design3D.accentGradient(this@MainActivity, 18)
+            elevation = Design3D.dp(this@MainActivity, 8).toFloat()
             setOnClickListener {
                 if (!UsageFeatureUtils.hasUsageAccess(this@MainActivity)) {
                     Toast.makeText(this@MainActivity, LanguageCalendar.text(this@MainActivity, "ابتدا دسترسی آمار مصرف را فعال کنید", "Enable Usage Access first"), Toast.LENGTH_LONG).show()
@@ -410,6 +409,8 @@ class MainActivity : AppCompatActivity() {
 
         return CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "cardAlt"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
             val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 18, 20, 18) }
@@ -483,6 +484,8 @@ class MainActivity : AppCompatActivity() {
     private fun createChartsButton(): CardView {
         return CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "primary"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
             setOnClickListener { startActivity(Intent(this@MainActivity, ChartsActivity::class.java)) }
@@ -500,6 +503,8 @@ class MainActivity : AppCompatActivity() {
     private fun createSpeedCard(): CardView {
         val card = CardView(this).apply {
             radius = 24f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, 0, 20)
@@ -525,7 +530,8 @@ class MainActivity : AppCompatActivity() {
 
         val dlBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ThemeManager.color(this@MainActivity, "background"))
+            background = Design3D.softBox(this@MainActivity, 18)
+            elevation = Design3D.dp(this@MainActivity, 6).toFloat()
             setPadding(20, 15, 20, 15)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(0, 0, 8, 0)
@@ -538,7 +544,8 @@ class MainActivity : AppCompatActivity() {
 
         val ulBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ThemeManager.color(this@MainActivity, "background"))
+            background = Design3D.softBox(this@MainActivity, 18)
+            elevation = Design3D.dp(this@MainActivity, 6).toFloat()
             setPadding(20, 15, 20, 15)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(8, 0, 0, 0)
@@ -561,6 +568,8 @@ class MainActivity : AppCompatActivity() {
     private fun createTotalUsageCard(bytes: Long): CardView {
         val card = CardView(this).apply {
             radius = 24f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, 0, 20)
@@ -587,16 +596,52 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 10, 0, 0)
         }
 
+        val limitBytes = (monthlyLimitGb * 1024.0 * 1024.0 * 1024.0).toLong().coerceAtLeast(1L)
+        val ring = UsageRingView(this).apply {
+            fraction = (bytes.toFloat() / limitBytes.toFloat()).coerceIn(0f, 1f)
+            centreText = formatBytes(bytes)
+            subText = LanguageCalendar.text(this@MainActivity, "از سقف ماهانه", "of monthly limit")
+            layoutParams = LinearLayout.LayoutParams(Design3D.dp(this@MainActivity, 190), Design3D.dp(this@MainActivity, 190))
+        }
         layout.addView(title)
+        layout.addView(ring)
         layout.addView(value)
+        Design3D.elevate(card, 28, 14)
         card.addView(layout)
         return card
     }
 
+    private fun createRewardedCard(): CardView {
+        val card = CardView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, Design3D.dp(this@MainActivity, 6), 0, Design3D.dp(this@MainActivity, 16))
+            }
+            setOnClickListener {
+                AdsManager.showRewardedAfterUserAction(this@MainActivity) {
+                    AdsManager.grantAdFree(this@MainActivity, 30)
+                    if (::bannerContainer.isInitialized) AdsManager.attachPersistentBanner(this@MainActivity, bannerContainer)
+                    Toast.makeText(this@MainActivity, LanguageCalendar.text(this@MainActivity, "🎁 بنر تبلیغاتی ۳۰ دقیقه حذف شد", "🎁 Banner hidden for 30 minutes"), Toast.LENGTH_LONG).show()
+                    recreate()
+                }
+            }
+        }
+        Design3D.elevateAccent(card, 24)
+        card.addView(TextView(this).apply {
+            text = if (AdsManager.isAdFree(this@MainActivity))
+                LanguageCalendar.text(this@MainActivity, "🎁 بنر تبلیغاتی حذف شده است", "🎁 Banner ads are hidden")
+            else
+                LanguageCalendar.text(this@MainActivity, "🎁 تماشای تبلیغ جایزه‌ای و حذف بنر به مدت ۳۰ دقیقه", "🎁 Watch a rewarded ad to hide the banner for 30 minutes")
+            textSize = 14f; typeface = Design3D.bold; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; setPadding(18, 20, 18, 20)
+        })
+        return card
+    }
 
     private fun createTrafficBreakdownCard(statsManager: NetworkStatsManager, netType: Int, start: Long, end: Long): CardView {
         val card = CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, 20)
@@ -641,6 +686,8 @@ class MainActivity : AppCompatActivity() {
     private fun createDailyHistoryCard(statsManager: NetworkStatsManager, netType: Int, period: Int): CardView {
         val card = CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, 20)
@@ -658,7 +705,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 12)
         })
         val days = if (period == 1) 7 else Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-        val pendingRows = mutableListOf<Pair<TextView, Pair<Long, Long>>>()
+        val pendingRows = mutableListOf<Triple<TextView, ProgressBar, Pair<Long, Long>>>()
         for (day in minOf(days, 30) downTo 1) {
             val (s, e) = if (period == 2) dayOfMonthRange(day) else dayRange(day)
             val row = LinearLayout(this).apply {
@@ -672,28 +719,31 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(ThemeManager.color(this@MainActivity, "soft"))
                 layoutParams = LinearLayout.LayoutParams(75, LinearLayout.LayoutParams.WRAP_CONTENT)
             })
-            row.addView(TextView(this).apply {
-                text = "●"
-                textSize = 18f
-                setTextColor(ThemeManager.color(this@MainActivity, "accent"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000; progress = 0
+                progressTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "accent"))
+                progressBackgroundTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "background"))
+                layoutParams = LinearLayout.LayoutParams(0, Design3D.dp(this@MainActivity, 14), 1f).apply { setMargins(8, 0, 8, 0) }
+                elevation = Design3D.dp(this@MainActivity, 3).toFloat()
+            }
+            row.addView(bar)
             val valueView = TextView(this).apply {
                 text = LanguageCalendar.text(this@MainActivity, "در حال محاسبه…", "Calculating…")
                 textSize = 10f
                 setTextColor(ThemeManager.color(this@MainActivity, "muted"))
             }
             row.addView(valueView)
-            pendingRows.add(valueView to Pair(s, e))
+            pendingRows.add(Triple(valueView, bar, Pair(s, e)))
             layout.addView(row)
         }
         card.addView(layout)
         lifecycleScope.launch {
             val values = withContext(Dispatchers.IO) {
-                pendingRows.map { (_, range) -> queryNetworkTotal(statsManager, netType, range.first, range.second) }
+                pendingRows.map { queryNetworkTotal(statsManager, netType, it.third.first, it.third.second) }
             }
             if (isFinishing || isDestroyed) return@launch
-            pendingRows.forEachIndexed { index, item -> item.first.text = formatBytes(values[index]) }
+            val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            pendingRows.forEachIndexed { index, item -> item.first.text = formatBytes(values[index]); item.second.progress = ((values[index].toDouble() / maxValue) * 1000).toInt().coerceIn(0, 1000) }
         }
         return card
     }
@@ -741,6 +791,8 @@ class MainActivity : AppCompatActivity() {
     private fun createComparisonCard(statsManager: NetworkStatsManager, netType: Int): CardView {
         val card = CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
         }
@@ -759,6 +811,8 @@ class MainActivity : AppCompatActivity() {
     private fun createSettingsCard(): CardView {
         val card = CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "cardAlt"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
         }
@@ -841,6 +895,8 @@ class MainActivity : AppCompatActivity() {
     private fun createAppItemRow(app: AppInfo): CardView {
         val card = CardView(this).apply {
             radius = 16f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(ThemeManager.color(this@MainActivity, "card"))
             val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, 0, 12)
@@ -893,6 +949,8 @@ class MainActivity : AppCompatActivity() {
     private fun createTabButton(title: String, isSelected: Boolean, onClick: () -> Unit): CardView {
         return CardView(this).apply {
             radius = 16f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(if (isSelected) ThemeManager.color(this@MainActivity, "primary") else ThemeManager.color(this@MainActivity, "card"))
             val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             params.setMargins(4, 0, 4, 0)
@@ -914,6 +972,8 @@ class MainActivity : AppCompatActivity() {
     private fun createChipButton(title: String, isSelected: Boolean, onClick: () -> Unit): CardView {
         return CardView(this).apply {
             radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
             setCardBackgroundColor(if (isSelected) ThemeManager.color(this@MainActivity, "primary") else ThemeManager.color(this@MainActivity, "background"))
             val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             params.setMargins(4, 0, 4, 0)

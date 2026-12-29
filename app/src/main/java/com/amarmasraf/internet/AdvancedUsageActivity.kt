@@ -21,7 +21,7 @@ class AdvancedUsageActivity : AppCompatActivity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20,25,20,30)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "background"))
+            background = Design3D.screenBackground(this@AdvancedUsageActivity)
         }
         root.addView(TextView(this).apply {
             text=LanguageCalendar.text(this, "⚙️ امکانات پیشرفته مصرف", "⚙️ Advanced usage options"); textSize=22f; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setPadding(0,0,0,15)
@@ -227,7 +227,7 @@ class AdvancedUsageActivity : AppCompatActivity() {
     }
 
     private fun card(title:String,body:String)=CardView(this).apply{
-        radius=18f; setCardBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "cardAlt"))
+        radius=18f;cardElevation=Design3D.dp(context,10).toFloat(); setCardBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "cardAlt"))
         layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,4)}
         val l=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(18,15,18,15)}
         l.addView(TextView(context).apply{text=title;textSize=15f;setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"));typeface=android.graphics.Typeface.DEFAULT_BOLD})

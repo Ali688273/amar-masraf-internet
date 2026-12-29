@@ -3,75 +3,75 @@ package com.amarmasraf.internet
 import android.app.Activity
 import android.content.Context
 import android.util.Log
-import android.view.ViewGroup
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.Toast
 import com.adivery.sdk.Adivery
 import com.adivery.sdk.AdiveryAdListener
 import com.adivery.sdk.AdiveryBannerAdView
-import com.adivery.sdk.AdiveryNativeAdView
+import com.adivery.sdk.AdiveryListener
 import com.adivery.sdk.BannerSize
-import ir.tapsell.plus.AdHolder
 import ir.tapsell.plus.AdRequestCallback
 import ir.tapsell.plus.AdShowListener
 import ir.tapsell.plus.TapsellPlus
 import ir.tapsell.plus.TapsellPlusBannerType
-import ir.tapsell.plus.TapsellPlusVideoAdHolder
 import ir.tapsell.plus.TapsellPlusInitListener
 import ir.tapsell.plus.model.AdNetworkError
 import ir.tapsell.plus.model.AdNetworks
 import ir.tapsell.plus.model.TapsellPlusAdModel
 import ir.tapsell.plus.model.TapsellPlusErrorModel
+import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Centralized ad loading. A missing ad/network must never block app functionality.
- * Full-screen ads are rate limited; rewarded ads are only shown after an explicit user action.
+ * Standing ad rule (Ali): Adivery FIRST always —
+ * Adivery banner + interstitial + app-open + rewarded;
+ * Tapsell banner + interstitial + rewarded only as fallback.
+ * No native / preview-video ads. Ads never block app functionality.
+ * Rewarded only after an explicit user tap; reward only after a full watch.
  */
 object AdsManager {
     private const val TAG = "AmarMasrafAds"
 
-    private const val TAPSELL_NATIVE_BANNER = "6a868ecdaf056d371d5ba541"
-    private const val TAPSELL_REWARDED = "6adb201bbe0ef33af833007d"
-    private const val TAPSELL_INTERSTITIAL = "6adb20409252922579632a98"
-    private const val TAPSELL_PREVIEW_VIDEO = "6adb20649252922579632a99"
-    private const val TAPSELL_NATIVE_VIDEO = "6adb209a9252922579632a9a"
-    private const val TAPSELL_STANDARD_BANNER = "6adb20c3fc418616211cb77c"
-    private const val TAPSELL_INSTANT_BANNER = "6adb20eafc418616211cb77d"
-
-    private const val ADIVERY_INTERSTITIAL = "278a1ffe-0547-4e8f-9dea-0f15bc015b89"
-    private const val ADIVERY_REWARDED = "1df93e2b-e555-4800-bf2f-ba8347f4f081"
+    // Adivery (first)
     private const val ADIVERY_BANNER = "0d1e991c-c67a-40ee-8ffa-ea1bddbdf425"
+    private const val ADIVERY_INTERSTITIAL = "278a1ffe-0547-4e8f-9dea-0f15bc015b89"
     private const val ADIVERY_APP_OPEN = "48920df4-8e72-4542-b4ce-dba3f0a47406"
-    private const val ADIVERY_PREVIEW_VIDEO = "c449c4f7-c571-42af-a580-645bef76163e"
-    private const val ADIVERY_NATIVE = "3a700fe5-3de4-44cf-9d6b-4d7348224983"
+    private const val ADIVERY_REWARDED = "1df93e2b-e555-4800-bf2f-ba8347f4f081"
+
+    // Tapsell (fallback only)
+    private const val TAPSELL_BANNER = "6adb20c3fc418616211cb77c"
+    private const val TAPSELL_INTERSTITIAL = "6adb20409252922579632a98"
+    private const val TAPSELL_REWARDED = "6adb201bbe0ef33af833007d"
 
     @Volatile private var tapsellReady = false
-    @Volatile private var adiveryPreloaded = false
+    @Volatile private var adiveryPrepared = false
     @Volatile private var lastFullScreenShownAt = 0L
     @Volatile private var tapsellInterstitialResponseId: String? = null
-    @Volatile private var tapsellRewardedResponseId: String? = null
+    @Volatile private var interstitialInFlight = false
+    private var rewardedCallback: (() -> Unit)? = null
     private val initializing = AtomicBoolean(false)
-    private const val FULL_SCREEN_COOLDOWN_MS = 5 * 60 * 1000L
+
+    private const val FULL_SCREEN_COOLDOWN_MS = 3 * 60 * 1000L
+    private const val APP_OPEN_MIN_AWAY_MS = 10 * 60 * 1000L
     private const val APP_OPEN_COOLDOWN_MS = 30 * 60 * 1000L
+    private const val INTERSTITIAL_DAILY_CAP = 6
 
     fun initialize(context: Context) {
         val app = context.applicationContext as android.app.Application
         if (!initializing.compareAndSet(false, true)) return
-
         try {
             Adivery.setLoggingEnabled(false)
             Adivery.configure(app, BuildConfig.ADIVERY_APP_KEY)
         } catch (e: Exception) {
-            Log.w(TAG, "Adivery initialization/preload failed", e)
+            Log.w(TAG, "Adivery initialization failed", e)
         }
-
         try {
             TapsellPlus.initialize(app, BuildConfig.TAPSELL_APP_KEY, object : TapsellPlusInitListener {
                 override fun onInitializeSuccess(adNetworks: AdNetworks) {
                     tapsellReady = true
                     Log.d(TAG, "Tapsell initialized: ${adNetworks.name}")
                 }
-
                 override fun onInitializeFailed(adNetworks: AdNetworks, error: AdNetworkError) {
                     tapsellReady = false
                     Log.w(TAG, "Tapsell initialization failed: ${error.errorMessage}")
@@ -83,195 +83,134 @@ object AdsManager {
         }
     }
 
+    /** True while a rewarded-ad reward (banner hidden) is active. */
+    fun isAdFree(context: Context): Boolean =
+        System.currentTimeMillis() < context.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
+            .getLong("ad_free_until", 0L)
+
+    fun grantAdFree(context: Context, minutes: Long = 30) {
+        context.getSharedPreferences("ad_settings", Context.MODE_PRIVATE).edit()
+            .putLong("ad_free_until", System.currentTimeMillis() + minutes * 60_000L).apply()
+    }
+
+    // ---------- Banner: Adivery first, Tapsell fallback ----------
     fun attachPersistentBanner(activity: Activity, container: FrameLayout) {
         container.removeAllViews()
+        if (isAdFree(activity)) {
+            container.visibility = View.GONE
+            return
+        }
         container.minimumHeight = (50 * activity.resources.displayMetrics.density).toInt()
-        container.visibility = android.view.View.VISIBLE
-        if (tapsellReady) {
-            requestTapsellBanner(activity, container)
-        } else {
-            showAdiveryBanner(activity, container)
-        }
-    }
-
-    private fun requestTapsellBanner(activity: Activity, container: FrameLayout) {
-        requestTapsellBannerForZone(activity, container, TAPSELL_STANDARD_BANNER, tryInstantBanner = true)
-    }
-
-    private fun requestTapsellBannerForZone(
-        activity: Activity,
-        container: FrameLayout,
-        zoneId: String,
-        tryInstantBanner: Boolean
-    ) {
-        try {
-            TapsellPlus.requestStandardBannerAd(activity, zoneId, TapsellPlusBannerType.BANNER_320x50,
-                object : AdRequestCallback() {
-                    override fun response(model: TapsellPlusAdModel) {
-                        if (activity.isFinishing || activity.isDestroyed) return
-                        try {
-                            TapsellPlus.showStandardBannerAd(activity, model.responseId, container,
-                                object : AdShowListener() {
-                                    override fun onOpened(model: TapsellPlusAdModel) = Unit
-                                    override fun onError(error: TapsellPlusErrorModel) {
-                                        Log.w(TAG, "Tapsell banner display failed")
-                                        if (tryInstantBanner) requestTapsellBannerForZone(activity, container, TAPSELL_INSTANT_BANNER, false)
-                                        else showAdiveryBanner(activity, container)
-                                    }
-                                })
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Tapsell banner display threw", e)
-                            if (tryInstantBanner) requestTapsellBannerForZone(activity, container, TAPSELL_INSTANT_BANNER, false)
-                            else showAdiveryBanner(activity, container)
-                        }
-                    }
-                    override fun error(message: String) {
-                        Log.w(TAG, "Tapsell banner request failed: $message")
-                        if (activity.isFinishing || activity.isDestroyed) return
-                        if (tryInstantBanner) requestTapsellBannerForZone(activity, container, TAPSELL_INSTANT_BANNER, false)
-                        else showAdiveryBanner(activity, container)
-                    }
-                })
-        } catch (e: Exception) {
-            Log.w(TAG, "Tapsell banner request threw", e)
-            if (tryInstantBanner) requestTapsellBannerForZone(activity, container, TAPSELL_INSTANT_BANNER, false)
-            else showAdiveryBanner(activity, container)
-        }
+        container.visibility = View.VISIBLE
+        showAdiveryBanner(activity, container)
     }
 
     private fun showAdiveryBanner(activity: Activity, container: FrameLayout) {
         if (activity.isFinishing || activity.isDestroyed) return
+        if (BuildConfig.ADIVERY_APP_KEY.isBlank()) {
+            requestTapsellBanner(activity, container)
+            return
+        }
         try {
-            container.removeAllViews()
             val banner = AdiveryBannerAdView(activity).apply {
                 layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
                 )
                 setPlacementId(ADIVERY_BANNER)
                 setBannerSize(BannerSize.BANNER)
                 setBannerAdListener(object : AdiveryAdListener() {
-                    override fun onAdLoaded() { Log.d(TAG, "Adivery fallback banner loaded") }
+                    override fun onAdLoaded() { Log.d(TAG, "Adivery banner loaded") }
                     override fun onAdShown() = Unit
                     override fun onAdClicked() = Unit
-                    override fun onError(reason: String) { Log.w(TAG, "Adivery banner failed: $reason") }
+                    override fun onError(reason: String) {
+                        Log.w(TAG, "Adivery banner failed: $reason; Tapsell fallback")
+                        if (!activity.isFinishing && !activity.isDestroyed) requestTapsellBanner(activity, container)
+                    }
                 })
             }
+            container.removeAllViews()
             container.addView(banner)
             banner.post { if (!activity.isFinishing && !activity.isDestroyed) banner.loadAd() }
         } catch (e: Exception) {
-            Log.w(TAG, "Adivery banner fallback threw", e)
+            Log.w(TAG, "Adivery banner setup failed; Tapsell fallback", e)
+            requestTapsellBanner(activity, container)
         }
     }
 
-    fun attachNativeAd(activity: Activity, container: FrameLayout) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val prefs = activity.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
-        val launchCount = prefs.getInt("native_ad_launch_count", 0) + 1
-        prefs.edit().putInt("native_ad_launch_count", launchCount).apply()
-
-        // Rotate native video in occasionally; keep native banner as the usual, quieter format.
-        if (tapsellReady && launchCount % 3 == 0) {
-            try {
-                TapsellPlus.requestNativeVideo(activity, TAPSELL_NATIVE_VIDEO, object : AdRequestCallback() {
-                    override fun response(model: TapsellPlusAdModel) {
-                        if (activity.isFinishing || activity.isDestroyed) return
-                        try {
-                            val holder = TapsellPlusVideoAdHolder.Builder()
-                                .setContentViewTemplate(R.layout.native_vid_template)
-                                .setAppInstallationViewTemplate(ir.tapsell.sdk.R.layout.tapsell_app_installation_video_ad_template)
-                                .setAdContainer(container)
-                                .build()
-                            TapsellPlus.showNativeVideo(activity, model.responseId, holder, object : AdShowListener() {
-                                override fun onOpened(model: TapsellPlusAdModel) = Unit
-                                override fun onError(error: TapsellPlusErrorModel) {
-                                    Log.w(TAG, "Tapsell native video failed; using native banner")
-                                    attachTapsellNativeBanner(activity, container)
-                                }
-                            })
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Tapsell native video display threw", e)
-                            attachTapsellNativeBanner(activity, container)
-                        }
-                    }
-                    override fun error(message: String) {
-                        Log.w(TAG, "Tapsell native video request failed: $message")
-                        if (!activity.isFinishing && !activity.isDestroyed) attachTapsellNativeBanner(activity, container)
-                    }
-                })
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Tapsell native video request threw", e)
-            }
-        }
-        attachTapsellNativeBanner(activity, container)
-    }
-
-    private fun attachTapsellNativeBanner(activity: Activity, container: FrameLayout) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        if (tapsellReady) {
-            try {
-                val holder = TapsellPlus.createAdHolder(activity, container, ir.tapsell.plus.R.layout.native_banner)
-                TapsellPlus.requestNativeAd(activity, TAPSELL_NATIVE_BANNER, object : AdRequestCallback() {
-                    override fun response(model: TapsellPlusAdModel) {
-                        if (activity.isFinishing || activity.isDestroyed) return
-                        try {
-                            TapsellPlus.showNativeAd(activity, model.responseId, holder, object : AdShowListener() {
-                                override fun onOpened(model: TapsellPlusAdModel) = Unit
-                                override fun onError(error: TapsellPlusErrorModel) {
-                                    Log.w(TAG, "Tapsell native ad failed; trying Adivery")
-                                    showAdiveryNative(activity, container)
-                                }
-                            })
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Tapsell native ad display threw", e)
-                            showAdiveryNative(activity, container)
-                        }
-                    }
-                    override fun error(message: String) {
-                        Log.w(TAG, "Tapsell native ad request failed: $message")
-                        if (!activity.isFinishing && !activity.isDestroyed) showAdiveryNative(activity, container)
-                    }
-                })
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Tapsell native ad request threw", e)
-            }
-        }
-        showAdiveryNative(activity, container)
-    }
-
-    private fun showAdiveryNative(activity: Activity, container: FrameLayout) {
-        if (activity.isFinishing || activity.isDestroyed || BuildConfig.ADIVERY_APP_KEY.isBlank()) return
+    private fun requestTapsellBanner(activity: Activity, container: FrameLayout) {
+        if (activity.isFinishing || activity.isDestroyed || !tapsellReady) return
         try {
-            container.removeAllViews()
-            val native = AdiveryNativeAdView(activity).apply {
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                setPlacementId(ADIVERY_NATIVE)
-                setNativeAdLayout(R.layout.view_native_ad)
-                setListener(object : AdiveryAdListener() {
-                    override fun onAdLoaded() { Log.d(TAG, "Adivery native ad loaded") }
-                    override fun onAdShown() = Unit
-                    override fun onAdClicked() = Unit
-                    override fun onError(reason: String) { Log.w(TAG, "Adivery native ad failed: $reason") }
-                })
-            }
-            container.addView(native)
-            native.post { if (!activity.isFinishing && !activity.isDestroyed) native.loadAd() }
+            TapsellPlus.requestStandardBannerAd(
+                activity, TAPSELL_BANNER, TapsellPlusBannerType.BANNER_320x50,
+                object : AdRequestCallback() {
+                    override fun response(model: TapsellPlusAdModel) {
+                        if (activity.isFinishing || activity.isDestroyed) return
+                        try {
+                            container.removeAllViews()
+                            TapsellPlus.showStandardBannerAd(
+                                activity, model.responseId, container,
+                                object : AdShowListener() {
+                                    override fun onOpened(model: TapsellPlusAdModel) = Unit
+                                    override fun onError(error: TapsellPlusErrorModel) {
+                                        Log.w(TAG, "Tapsell fallback banner display failed")
+                                    }
+                                }
+                            )
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Tapsell fallback banner display threw", e)
+                        }
+                    }
+                    override fun error(message: String) {
+                        Log.w(TAG, "Tapsell fallback banner request failed: $message")
+                    }
+                }
+            )
         } catch (e: Exception) {
-            Log.w(TAG, "Adivery native ad setup failed", e)
+            Log.w(TAG, "Tapsell fallback banner request threw", e)
+        }
+    }
+
+    /** Native ads are not in the standing ad set: keep the slot hidden. */
+    fun attachNativeAd(activity: Activity, container: FrameLayout) {
+        container.removeAllViews()
+        container.visibility = View.GONE
+    }
+
+    // ---------- Preload ----------
+    fun prepareAdivery(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        try {
+            Adivery.prepareInterstitialAd(activity, ADIVERY_INTERSTITIAL)
+            Adivery.prepareRewardedAd(activity, ADIVERY_REWARDED)
+            Adivery.prepareAppOpenAd(activity, ADIVERY_APP_OPEN)
+            if (!adiveryPrepared) {
+                Adivery.addPlacementListener(ADIVERY_REWARDED, object : AdiveryListener() {
+                    override fun onRewardedAdClosed(placementId: String, isRewarded: Boolean) {
+                        if (placementId == ADIVERY_REWARDED && isRewarded) rewardedCallback?.invoke()
+                        rewardedCallback = null
+                        try { Adivery.prepareRewardedAd(activity, ADIVERY_REWARDED) } catch (_: Exception) {}
+                    }
+                    override fun log(placementId: String, message: String) {
+                        Log.d(TAG, "$placementId: $message")
+                    }
+                })
+                adiveryPrepared = true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Adivery preload failed", e)
         }
     }
 
     fun preloadTapsellInterstitial(activity: Activity) {
         if (!tapsellReady || activity.isFinishing || activity.isDestroyed) return
+        if (!tapsellInterstitialResponseId.isNullOrBlank()) return
         try {
             TapsellPlus.requestInterstitialAd(activity, TAPSELL_INTERSTITIAL, object : AdRequestCallback() {
                 override fun response(model: TapsellPlusAdModel) {
                     tapsellInterstitialResponseId = model.responseId
                 }
                 override fun error(message: String) {
-                    Log.w(TAG, "Tapsell interstitial request failed: $message")
+                    Log.w(TAG, "Tapsell interstitial preload failed: $message")
                     tapsellInterstitialResponseId = null
                 }
             })
@@ -280,118 +219,138 @@ object AdsManager {
         }
     }
 
-    /** Rewarded ads are prepared here, but only shown by an explicit feature/action that grants a real reward. */
+    // ---------- Interstitial: Adivery first, Tapsell fallback, natural breaks only ----------
     fun maybeShowInterstitial(activity: Activity, continueNavigation: () -> Unit) {
+        continueNavigation()
+        if (activity.isFinishing || activity.isDestroyed || interstitialInFlight) return
         val now = System.currentTimeMillis()
-        if (now - lastFullScreenShownAt < FULL_SCREEN_COOLDOWN_MS) {
-            continueNavigation()
-            return
+        if (now - lastFullScreenShownAt < FULL_SCREEN_COOLDOWN_MS) return
+        val prefs = activity.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
+        val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+        val shownToday = if (prefs.getInt("interstitial_day", -1) == today) prefs.getInt("interstitial_count", 0) else 0
+        if (shownToday >= INTERSTITIAL_DAILY_CAP) return
+
+        fun recordShown() {
+            lastFullScreenShownAt = System.currentTimeMillis()
+            prefs.edit().putInt("interstitial_day", today)
+                .putInt("interstitial_count", shownToday + 1).apply()
         }
+
+        // 1) Adivery first
+        try {
+            if (Adivery.isLoaded(ADIVERY_INTERSTITIAL)) {
+                interstitialInFlight = true
+                Adivery.showAd(ADIVERY_INTERSTITIAL)
+                recordShown()
+                interstitialInFlight = false
+                prepareAdivery(activity)
+                return
+            }
+        } catch (e: Exception) {
+            interstitialInFlight = false
+            Log.w(TAG, "Adivery interstitial failed; Tapsell fallback", e)
+        }
+        prepareAdivery(activity)
+
+        // 2) Tapsell fallback
         val responseId = tapsellInterstitialResponseId
         if (tapsellReady && !responseId.isNullOrBlank()) {
             tapsellInterstitialResponseId = null
+            interstitialInFlight = true
             try {
                 TapsellPlus.showInterstitialAd(activity, responseId, object : AdShowListener() {
                     override fun onOpened(model: TapsellPlusAdModel) {
-                        lastFullScreenShownAt = System.currentTimeMillis()
+                        recordShown()
+                        interstitialInFlight = false
                     }
                     override fun onClosed(model: TapsellPlusAdModel) {
+                        interstitialInFlight = false
                         preloadTapsellInterstitial(activity)
                     }
                     override fun onError(error: TapsellPlusErrorModel) {
-                        Log.w(TAG, "Tapsell interstitial show failed")
-                        showAdiveryInterstitialIfReady(activity)
+                        interstitialInFlight = false
                         preloadTapsellInterstitial(activity)
                     }
                 })
-                lastFullScreenShownAt = now
-                continueNavigation()
                 return
             } catch (e: Exception) {
+                interstitialInFlight = false
                 Log.w(TAG, "Tapsell interstitial show threw", e)
             }
         }
-        showAdiveryInterstitialIfReady(activity)
-        continueNavigation()
+        preloadTapsellInterstitial(activity)
     }
 
-    private fun showAdiveryInterstitialIfReady(activity: Activity) {
+    // ---------- Rewarded: Adivery first, Tapsell fallback, explicit tap only ----------
+    fun showRewardedAfterUserAction(activity: Activity, onReward: () -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        prepareAdivery(activity)
         try {
-            if (Adivery.isLoaded(ADIVERY_INTERSTITIAL)) {
-                Adivery.showAd(ADIVERY_INTERSTITIAL)
-                lastFullScreenShownAt = System.currentTimeMillis()
-            } else {
-                Adivery.prepareInterstitialAd(activity, ADIVERY_INTERSTITIAL)
+            if (Adivery.isLoaded(ADIVERY_REWARDED)) {
+                rewardedCallback = onReward
+                Adivery.showAd(ADIVERY_REWARDED)
+                return
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Adivery interstitial failed", e)
+            rewardedCallback = null
+            Log.w(TAG, "Adivery rewarded failed; Tapsell fallback", e)
         }
-    }
-
-    fun showRewardedAfterUserAction(activity: Activity, onReward: () -> Unit) {
-        if (tapsellReady) {
-            try {
-                TapsellPlus.requestRewardedVideoAd(activity, TAPSELL_REWARDED, object : AdRequestCallback() {
-                    override fun response(model: TapsellPlusAdModel) {
-                        tapsellRewardedResponseId = model.responseId
+        // Tapsell fallback
+        if (!tapsellReady) {
+            Toast.makeText(activity, "تبلیغ جایزه‌ای فعلاً آماده نیست، کمی بعد دوباره تلاش کن", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            TapsellPlus.requestRewardedVideoAd(activity, TAPSELL_REWARDED, object : AdRequestCallback() {
+                override fun response(model: TapsellPlusAdModel) {
+                    if (activity.isFinishing || activity.isDestroyed) return
+                    try {
                         TapsellPlus.showRewardedVideoAd(activity, model.responseId, object : AdShowListener() {
                             override fun onOpened(model: TapsellPlusAdModel) = Unit
                             override fun onClosed(model: TapsellPlusAdModel) = Unit
                             override fun onRewarded(model: TapsellPlusAdModel) { onReward() }
                             override fun onError(error: TapsellPlusErrorModel) {
-                                Log.w(TAG, "Tapsell rewarded show failed: $error")
+                                Log.w(TAG, "Tapsell rewarded show failed")
+                                Toast.makeText(activity, "تبلیغ جایزه‌ای فعلاً آماده نیست، کمی بعد دوباره تلاش کن", Toast.LENGTH_SHORT).show()
                             }
                         })
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Tapsell rewarded show threw", e)
                     }
-                    override fun error(message: String) {
-                        Log.w(TAG, "Tapsell rewarded request failed: $message")
-                        prepareAdiveryRewarded(activity)
-                    }
-                })
-            } catch (e: Exception) {
-                Log.w(TAG, "Tapsell rewarded request threw", e)
-                prepareAdiveryRewarded(activity)
-            }
-        } else {
-            prepareAdiveryRewarded(activity)
-        }
-    }
-
-    private fun prepareAdiveryRewarded(activity: Activity) {
-        try {
-            Adivery.prepareRewardedAd(activity, ADIVERY_REWARDED)
+                }
+                override fun error(message: String) {
+                    Log.w(TAG, "Tapsell rewarded request failed: $message")
+                    Toast.makeText(activity, "تبلیغ جایزه‌ای فعلاً آماده نیست، کمی بعد دوباره تلاش کن", Toast.LENGTH_SHORT).show()
+                }
+            })
         } catch (e: Exception) {
-            Log.w(TAG, "Adivery rewarded preparation failed", e)
+            Log.w(TAG, "Tapsell rewarded request threw", e)
         }
     }
 
+    // ---------- App-open: Adivery, genuine return only ----------
     fun onMainResume(activity: Activity) {
-        if (!adiveryPreloaded && BuildConfig.ADIVERY_APP_KEY.isNotBlank()) {
-            try {
-                Adivery.prepareInterstitialAd(activity, ADIVERY_INTERSTITIAL)
-                Adivery.prepareRewardedAd(activity, ADIVERY_REWARDED)
-                Adivery.prepareAppOpenAd(activity, ADIVERY_APP_OPEN)
-                adiveryPreloaded = true
-            } catch (e: Exception) {
-                Log.w(TAG, "Adivery ad preload failed", e)
-            }
-        }
+        prepareAdivery(activity)
+        preloadTapsellInterstitial(activity)
         val prefs = activity.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
         val lastPause = prefs.getLong("last_main_pause", 0L)
+        val lastShown = prefs.getLong("last_app_open_shown", 0L)
         val now = System.currentTimeMillis()
-        if (lastPause > 0L && now - lastPause >= APP_OPEN_COOLDOWN_MS) {
-            try {
-                if (Adivery.isLoaded(ADIVERY_APP_OPEN)) {
-                    Adivery.showAppOpenAd(activity, ADIVERY_APP_OPEN)
-                } else {
-                    Adivery.prepareAppOpenAd(activity, ADIVERY_APP_OPEN)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Adivery app-open ad failed", e)
-            }
-        }
         prefs.edit().remove("last_main_pause").apply()
-        preloadTapsellInterstitial(activity)
+        if (lastPause <= 0L) return
+        if (now - lastPause < APP_OPEN_MIN_AWAY_MS) return
+        if (now - lastShown < APP_OPEN_COOLDOWN_MS) return
+        if (isAdFree(activity)) return
+        try {
+            if (Adivery.isLoaded(ADIVERY_APP_OPEN)) {
+                Adivery.showAppOpenAd(activity, ADIVERY_APP_OPEN)
+                prefs.edit().putLong("last_app_open_shown", now).apply()
+                lastFullScreenShownAt = now
+                prepareAdivery(activity)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Adivery app-open failed", e)
+        }
     }
 
     fun onMainPause(context: Context) {
