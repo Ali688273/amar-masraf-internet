@@ -17,6 +17,18 @@ import kotlin.math.min
 object Design3D {
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
+    /** Blend [from] toward [to] by [ratio] (0 = from, 1 = to), per ARGB channel. */
+    fun blend(from: Int, to: Int, ratio: Float): Int {
+        val r = ratio.coerceIn(0f, 1f)
+        fun mix(a: Int, b: Int): Int = (a + (b - a) * r).toInt().coerceIn(0, 255)
+        return Color.argb(
+            mix(Color.alpha(from), Color.alpha(to)),
+            mix(Color.red(from), Color.red(to)),
+            mix(Color.green(from), Color.green(to)),
+            mix(Color.blue(from), Color.blue(to))
+        )
+    }
+
     /** Persian-friendly bold typeface (system font renders Persian cleanly). */
     val bold: Typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
