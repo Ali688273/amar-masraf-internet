@@ -59,9 +59,19 @@ object AdsManager {
     private val initializing = AtomicBoolean(false)
 
     private const val FULL_SCREEN_COOLDOWN_MS = 3 * 60 * 1000L
-    private const val APP_OPEN_MIN_AWAY_MS = 10 * 60 * 1000L
+    // App-open (Ali): show 10 seconds after a genuine return to the app.
+    private const val APP_OPEN_DELAY_MS = 10 * 1000L
+    // A real leave, not a rotation / permission-dialog flicker.
+    private const val APP_OPEN_MIN_AWAY_MS = 3 * 1000L
     private const val APP_OPEN_COOLDOWN_MS = 30 * 60 * 1000L
     private const val INTERSTITIAL_DAILY_CAP = 6
+    // Interstitial (Ali): only after several tab switches, not on every tap.
+    private const val TAB_SWITCHES_PER_INTERSTITIAL = 4
+    @Volatile private var tabSwitchCount = 0
+    private var pendingAppOpen: Runnable? = null
+    // True when MainActivity pauses for an internal screen or a full-screen
+    // ad, so returning from those is not mistaken for returning to the app.
+    @Volatile private var internalPause = false
 
     fun initialize(context: Context) {
         val app = context.applicationContext as android.app.Application
@@ -243,9 +253,18 @@ object AdsManager {
     }
 
     // ---------- Interstitial: Adivery first, Tapsell fallback, natural breaks only ----------
-    fun maybeShowInterstitial(activity: Activity, continueNavigation: () -> Unit) {
+    fun maybeShowInterstitial(activity: Activity, internalNavigation: Boolean = false, continueNavigation: () -> Unit) {
+        if (internalNavigation) internalPause = true
         continueNavigation()
         if (activity.isFinishing || activity.isDestroyed || interstitialInFlight) return
+        if (isAdFree(activity)) return
+        // Count tab switches; only every 4th switch may show an interstitial.
+        tabSwitchCount++
+        if (tabSwitchCount < TAB_SWITCHES_PER_INTERSTITIAL) {
+            prepareAdivery(activity)
+            preloadTapsellInterstitial(activity)
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastFullScreenShownAt < FULL_SCREEN_COOLDOWN_MS) return
         val prefs = activity.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
@@ -255,6 +274,8 @@ object AdsManager {
         if (shownToday >= INTERSTITIAL_DAILY_CAP) return
 
         fun recordShown() {
+            internalPause = true
+            tabSwitchCount = 0
             lastFullScreenShownAt = System.currentTimeMillis()
             prefs.edit().putInt("interstitial_day", today)
                 .putInt("interstitial_count", shownToday + 1).apply()
@@ -285,6 +306,7 @@ object AdsManager {
             tapsellInterstitialResponseId = null
             interstitialInFlight = true
             try {
+                internalPause = true
                 TapsellPlus.showInterstitialAd(activity, responseId, object : AdShowListener() {
                     override fun onOpened(model: TapsellPlusAdModel) {
                         recordShown()
@@ -315,6 +337,7 @@ object AdsManager {
         try {
             if (Adivery.isLoaded(ADIVERY_REWARDED)) {
                 rewardedCallback = onReward
+                internalPause = true
                 Adivery.showAd(ADIVERY_REWARDED)
                 return
             }
@@ -333,6 +356,7 @@ object AdsManager {
                     if (activity.isFinishing || activity.isDestroyed) return
                     try {
                         var earned = false
+                        internalPause = true
                         TapsellPlus.showRewardedVideoAd(activity, model.responseId, object : AdShowListener() {
                             override fun onOpened(model: TapsellPlusAdModel) = Unit
                             override fun onClosed(model: TapsellPlusAdModel) {
@@ -358,32 +382,74 @@ object AdsManager {
         }
     }
 
-    // ---------- App-open: Adivery, genuine return only ----------
+    // ---------- App-open: Adivery, genuine return only, 10s after returning ----------
     fun onMainResume(activity: Activity) {
         prepareAdivery(activity)
         preloadTapsellInterstitial(activity)
         val prefs = activity.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
         val lastPause = prefs.getLong("last_main_pause", 0L)
-        val lastShown = prefs.getLong("last_app_open_shown", 0L)
         val now = System.currentTimeMillis()
         prefs.edit().remove("last_main_pause").apply()
-        if (lastPause <= 0L) return
+        if (lastPause <= 0L) return // first launch: never an app-open ad
         if (now - lastPause < APP_OPEN_MIN_AWAY_MS) return
-        if (now - lastShown < APP_OPEN_COOLDOWN_MS) return
+        if (now - prefs.getLong("last_app_open_shown", 0L) < APP_OPEN_COOLDOWN_MS) return
         if (isAdFree(activity)) return
-        try {
-            if (Adivery.isLoaded(ADIVERY_APP_OPEN)) {
-                Adivery.showAppOpenAd(activity, ADIVERY_APP_OPEN)
-                prefs.edit().putLong("last_app_open_shown", now).apply()
-                lastFullScreenShownAt = now
-                prepareAdivery(activity)
+        // Show exactly 10 seconds after the return, if still in the app then.
+        cancelPendingAppOpen()
+        val task = object : Runnable {
+            var retries = 0
+            override fun run() {
+                if (pendingAppOpen !== this) return
+                if (activity.isFinishing || activity.isDestroyed || isAdFree(activity)) {
+                    pendingAppOpen = null
+                    return
+                }
+                val fireNow = System.currentTimeMillis()
+                if (fireNow - prefs.getLong("last_app_open_shown", 0L) < APP_OPEN_COOLDOWN_MS) {
+                    pendingAppOpen = null
+                    return
+                }
+                try {
+                    if (Adivery.isLoaded(ADIVERY_APP_OPEN)) {
+                        pendingAppOpen = null
+                        internalPause = true
+                        Adivery.showAppOpenAd(activity, ADIVERY_APP_OPEN)
+                        prefs.edit().putLong("last_app_open_shown", fireNow).apply()
+                        lastFullScreenShownAt = fireNow
+                        prepareAdivery(activity)
+                        return
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Adivery app-open failed", e)
+                }
+                // Not loaded yet at the 10s mark: give it a few short retries.
+                if (retries < 3) {
+                    retries++
+                    prepareAdivery(activity)
+                    handler.postDelayed(this, 2000L)
+                } else {
+                    pendingAppOpen = null
+                    Log.w(TAG, "Adivery app-open not loaded after return delay")
+                }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Adivery app-open failed", e)
         }
+        pendingAppOpen = task
+        handler.postDelayed(task, APP_OPEN_DELAY_MS)
+    }
+
+    private fun cancelPendingAppOpen() {
+        pendingAppOpen?.let { handler.removeCallbacks(it) }
+        pendingAppOpen = null
     }
 
     fun onMainPause(context: Context) {
+        // Leaving again before the 10s mark cancels the pending app-open ad.
+        cancelPendingAppOpen()
+        if (internalPause) {
+            // Internal screen / full-screen ad: not a leave from the app.
+            internalPause = false
+            return
+        }
         context.getSharedPreferences("ad_settings", Context.MODE_PRIVATE)
             .edit().putLong("last_main_pause", System.currentTimeMillis()).apply()
     }

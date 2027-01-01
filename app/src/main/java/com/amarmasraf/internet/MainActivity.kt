@@ -202,20 +202,22 @@ class MainActivity : AppCompatActivity() {
             elevation = Design3D.dp(this@MainActivity, 14).toFloat()
         }
         navigation.addView(createNavigationButton("🏠\n" + LanguageCalendar.text(this, "خانه", "Home"), "primary") {
-            scrollContainer.smoothScrollTo(0, 0)
+            AdsManager.maybeShowInterstitial(this@MainActivity) {
+                scrollContainer.smoothScrollTo(0, 0)
+            }
         })
         navigation.addView(createNavigationButton("📱\n" + LanguageCalendar.text(this, "برنامه‌ها", "Apps"), "cardAlt") {
-            AdsManager.maybeShowInterstitial(this@MainActivity) {
+            AdsManager.maybeShowInterstitial(this@MainActivity, internalNavigation = true) {
                 startActivity(Intent(this@MainActivity, AppUsageActivity::class.java))
             }
         })
         navigation.addView(createNavigationButton("📊\n" + LanguageCalendar.text(this, "نمودار", "Charts"), "cardAlt") {
-            AdsManager.maybeShowInterstitial(this@MainActivity) {
+            AdsManager.maybeShowInterstitial(this@MainActivity, internalNavigation = true) {
                 startActivity(Intent(this@MainActivity, ChartsActivity::class.java))
             }
         })
         navigation.addView(createNavigationButton("⚙️\n" + LanguageCalendar.text(this, "تنظیمات", "Settings"), "primary") {
-            AdsManager.maybeShowInterstitial(this@MainActivity) {
+            AdsManager.maybeShowInterstitial(this@MainActivity, internalNavigation = true) {
                 startActivity(Intent(this@MainActivity, AdvancedUsageActivity::class.java))
             }
         })
