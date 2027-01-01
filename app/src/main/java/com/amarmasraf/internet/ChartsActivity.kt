@@ -93,12 +93,12 @@ class ChartsActivity:AppCompatActivity(){
   return Snapshot(hourly,mobile,wifi,currentMobile,currentWifi,previousTotal)
  }
  private fun tab(title:String,selected:Boolean,action:()->Unit)=CardView(this).apply{
-  radius=18f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(if(selected)ThemeManager.color(this@ChartsActivity, "primary")else ThemeManager.color(this@ChartsActivity, "card"))
+  radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT);background=if(selected)Design3D.accentGradient(context,22)else Design3D.glass(context,22)
   layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)};setOnClickListener{action()}
   addView(TextView(context).apply{text=title;textSize=12f;setTextColor(if(selected) Color.WHITE else ThemeManager.color(this@ChartsActivity, "text"));gravity=Gravity.CENTER;setPadding(8,14,8,14)})
  }
  private fun createHourly(values:List<Long>):CardView{
-  val card=CardView(this).apply{radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,18)}}
+  val card=CardView(this).apply{radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,18)}}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
   box.addView(TextView(this).apply{text=LanguageCalendar.text(this, "⏱ مصرف ساعتی امروز", "⏱ Today's hourly usage");textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
   val maxValue=values.maxOrNull()?.coerceAtLeast(1L)?:1L
@@ -112,7 +112,7 @@ class ChartsActivity:AppCompatActivity(){
   card.addView(box);return card
  }
  private fun createChart(title:String,data:List<Long>):CardView{
-  val card=CardView(this).apply{radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "card"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}}
+  val card=CardView(this).apply{radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
   box.addView(TextView(this).apply{text=title;textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
   val maxValue=data.maxOrNull()?.coerceAtLeast(1L)?:1L
@@ -127,7 +127,7 @@ class ChartsActivity:AppCompatActivity(){
   card.addView(box);return card
  }
  private fun insights(snapshot:Snapshot,selectedMode:Int)=CardView(this).apply{
-  radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "card"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}
+  radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}
   val combined=snapshot.mobile.indices.map{snapshot.mobile[it]+snapshot.wifi[it]}
   val total=combined.sum()
   val average=if(combined.isNotEmpty())total/combined.size else 0L
@@ -151,7 +151,7 @@ class ChartsActivity:AppCompatActivity(){
   })
  }
  private fun summary(snapshot:Snapshot)=CardView(this).apply{
-  radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2)
+  radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2)
   val current=snapshot.currentMobile+snapshot.currentWifi
   val prior=snapshot.previousTotal
   val change=if(prior>0)((current-prior).toDouble()/prior*100.0) else 0.0

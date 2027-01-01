@@ -2,6 +2,7 @@ package com.amarmasraf.internet
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.NetworkInterface
@@ -33,51 +34,58 @@ class AdvancedUsageActivity : AppCompatActivity() {
             })
         }
 
+        // Moved from Home at Ali's request: package status/forecast lives in Settings.
+        root.addView(card("📦 وضعیت بسته و پیش‌بینی مصرف", packageForecastStatus()))
+        root.addView(card("📅 بودجه امروز", todayBudget()))
+        root.addView(TextView(this).apply {
+            text=LanguageCalendar.text(this, "⚙️ تنظیمات بسته اینترنت", "⚙️ Data plan settings"); textSize=17f; typeface=Design3D.bold; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setPadding(0,14,0,4)
+        })
+
         root.addView(Button(this).apply {
             text = LanguageCalendar.text(this, "🎨 انتخاب تم و رنگ کارت‌ها", "🎨 Choose theme and card colors")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { showThemePicker() }
         })
 
         root.addView(Button(this).apply {
             text = LanguageCalendar.text(this@AdvancedUsageActivity, "🌐 زبان برنامه: " + if (LanguageCalendar.isEnglish(this@AdvancedUsageActivity)) "English" else "فارسی", "🌐 App language: " + if (LanguageCalendar.isEnglish(this@AdvancedUsageActivity)) "English" else "Persian")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { showLanguagePicker() }
         })
         root.addView(Button(this).apply {
             val solar = LanguageCalendar.isSolar(this@AdvancedUsageActivity)
             text = LanguageCalendar.text(this@AdvancedUsageActivity, "📅 تقویم: " + if (solar) "خورشیدی" else "میلادی", "📅 Calendar: " + if (solar) "Solar Hijri" else "Gregorian")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { showCalendarPicker() }
         })
 
         root.addView(settingInfo("حجم بسته اینترنت در هر چرخه قبض (گیگابایت)\nمثال: 10 یعنی بسته ۱۰ گیگابایتی.", "Data allowance per billing cycle (GB)\nExample: 10 means a 10 GB plan."))
-        val monthlyLimit=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "حجم بسته به گیگابایت", "Data allowance in GB"); setText(prefs.getFloat("monthly_limit_gb",10f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")) }
+        val monthlyLimit=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "حجم بسته به گیگابایت", "Data allowance in GB"); setText(prefs.getFloat("monthly_limit_gb",10f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
         root.addView(monthlyLimit)
         root.addView(settingInfo("درصد هشدار بسته (۱ تا ۱۰۰)\nمثال: 80 یعنی هشدار هنگام رسیدن مصرف به ۸۰٪ حجم بسته؛ فقط وقتی هشدارها را روشن کنید.", "Data-limit alert percentage (1–100)\nExample: 80 means alert at 80% of the plan; alerts must be enabled."))
-        val warning=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "درصد هشدار، ۱ تا ۱۰۰", "Alert percentage, 1–100"); setText(prefs.getInt("warning_percent",80).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")) }
+        val warning=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "درصد هشدار، ۱ تا ۱۰۰", "Alert percentage, 1–100"); setText(prefs.getInt("warning_percent",80).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
         root.addView(warning)
         root.addView(settingInfo("هشدارها به‌صورت پیش‌فرض خاموش‌اند. برای دریافت هشدار رسیدن به درصد بالا، این گزینه را روشن کنید.", "Alerts are off by default. Turn this on to receive data-limit notifications."))
         val notifications=Switch(this).apply { text=LanguageCalendar.text(this, "فعال بودن هشدارهای مصرف", "Enable usage alerts"); setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); isChecked=prefs.getBoolean("notifications_configured", false) && prefs.getBoolean("notifications", false) }
         root.addView(notifications)
 
         root.addView(settingInfo("بودجه مصرف روزانه (مگابایت)\nمثال: 500 یعنی هدف روزانه ۵۰۰ مگابایت؛ برای نمایش مقایسه مصرف امروز استفاده می‌شود.", "Daily usage budget (MB)\nExample: 500 MB is your daily target, used to compare today's usage."))
-        val daily=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "بودجه روزانه به مگابایت", "Daily budget in MB"); setText(prefs.getInt("daily_budget_mb",500).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")) }
+        val daily=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "بودجه روزانه به مگابایت", "Daily budget in MB"); setText(prefs.getInt("daily_budget_mb",500).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
         root.addView(daily)
         root.addView(settingInfo("روز شروع چرخه قبض (۱ تا ۲۸)\nاگر بسته‌تان هر ماه روز اول تمدید می‌شود، مقدار 1 درست است.", "Billing-cycle start day (1–28)\nUse 1 if your data plan renews on the first day of each month."))
-        val billing=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "روز شروع، ۱ تا ۲۸", "Start day, 1–28"); setText(prefs.getInt("billing_start_day",1).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")) }
+        val billing=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "روز شروع، ۱ تا ۲۸", "Start day, 1–28"); setText(prefs.getInt("billing_start_day",1).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
         root.addView(billing)
         root.addView(settingInfo("ضریب تشخیص مصرف غیرعادی\nمقدار 2.0 یعنی اگر مصرف امروز از دو برابر میانگین ۷ روز گذشته بیشتر شود، هشدار غیرعادی نمایش داده می‌شود.", "Unusual-usage multiplier\n2.0 means today's usage is flagged if it exceeds twice the average of the previous 7 days."))
-        val anomaly=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "ضریب؛ حداقل 1.2", "Multiplier; minimum 1.2"); setText(prefs.getFloat("anomaly_multiplier",2f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")) }
+        val anomaly=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "ضریب؛ حداقل 1.2", "Multiplier; minimum 1.2"); setText(prefs.getFloat("anomaly_multiplier",2f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
         root.addView(anomaly)
 
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "ذخیره تنظیمات", "Save settings")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener {
                 prefs.edit()
                     .putFloat("monthly_limit_gb", monthlyLimit.text.toString().toFloatOrNull()?.coerceAtLeast(0.1f) ?: 10f)
@@ -93,8 +101,6 @@ class AdvancedUsageActivity : AppCompatActivity() {
             }
         })
 
-        root.addView(card("📦 وضعیت بسته و پیش‌بینی مصرف", packageForecastStatus()))
-        root.addView(card("📅 بودجه امروز", todayBudget()))
         root.addView(card("📊 چرخه قبض", billingStatus()))
         root.addView(card("⚠️ مصرف غیرعادی", anomalyStatus()))
         root.addView(card("📶 اطلاعات شبکه", networkStatus()))
@@ -105,19 +111,19 @@ class AdvancedUsageActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "🔎 جستجو و مرتب‌سازی برنامه‌ها", "🔎 Search and sort apps")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { startActivity(Intent(this@AdvancedUsageActivity,AppUsageActivity::class.java)) }
         })
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "📄 خروجی CSV", "📄 Export CSV")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { startActivity(Intent(this@AdvancedUsageActivity,CsvExportActivity::class.java)) }
         })
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "🔔 فعال‌سازی نمایش مصرف در نوار اعلان", "🔔 Show usage in notification")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "upload"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener {
                 if (!UsageFeatureUtils.hasUsageAccess(this@AdvancedUsageActivity)) {
                     Toast.makeText(this@AdvancedUsageActivity, LanguageCalendar.text(this@AdvancedUsageActivity,"ابتدا دسترسی آمار مصرف را فعال کنید","Enable Usage Access first"), Toast.LENGTH_LONG).show()
@@ -134,7 +140,7 @@ class AdvancedUsageActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "⏹ خاموش‌کردن نمایش مصرف در نوار اعلان", "⏹ Hide usage notification")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener {
                 prefs.edit().putBoolean("live_usage_enabled", false).apply()
                 stopService(Intent(this@AdvancedUsageActivity, UsageMonitorService::class.java))
@@ -144,19 +150,19 @@ class AdvancedUsageActivity : AppCompatActivity() {
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "📤 اشتراک‌گذاری گزارش چرخه بسته", "📤 Share billing-cycle report")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "accent"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { shareCycleReport() }
         })
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "🛡️ تنظیمات مصرف داده و صرفه‌جویی اندروید", "🛡️ Android data usage & saver settings")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener { openSystemDataSettings() }
         })
         root.addView(Button(this).apply {
             text=LanguageCalendar.text(this, "🚫 محدودیت داده پس‌زمینه برنامه‌ها", "🚫 Background data restrictions")
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
             setOnClickListener {
                 try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS)) }
                 catch (_: Exception) { openSystemDataSettings() }
@@ -321,7 +327,7 @@ class AdvancedUsageActivity : AppCompatActivity() {
     }
 
     private fun card(title:String,body:String)=CardView(this).apply{
-        radius=18f;cardElevation=Design3D.dp(context,10).toFloat(); setCardBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "cardAlt"))
+        radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat(); setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
         layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,4)}
         val l=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(18,15,18,15)}
         l.addView(TextView(context).apply{text=title;textSize=15f;setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"));typeface=android.graphics.Typeface.DEFAULT_BOLD})

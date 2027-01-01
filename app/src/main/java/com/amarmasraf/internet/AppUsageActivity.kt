@@ -100,7 +100,8 @@ class AppUsageActivity : AppCompatActivity() {
             setTextColor(ThemeManager.color(this@AppUsageActivity, "text"))
             setHintTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = roundedBackground(ThemeManager.color(this@AppUsageActivity, "card"), ThemeManager.color(this@AppUsageActivity, "muted"), 12, 1)
+            background = Design3D.glass(this@AppUsageActivity, 18)
+            elevation = dp(8).toFloat()
             setText(searchQuery)
         }
         root.addView(search, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(12) })
@@ -153,10 +154,11 @@ class AppUsageActivity : AppCompatActivity() {
 
     private fun makeFilterSection(title: String, options: List<String>, selected: Int, columns: Int, onSelect: (Int) -> Unit): CardView {
         val card = CardView(this).apply {
-            radius = dp(16).toFloat()
-            cardElevation = dp(2).toFloat()
+            radius = dp(24).toFloat()
+            cardElevation = dp(14).toFloat()
+            maxCardElevation = dp(22).toFloat()
             useCompatPadding = true
-            setCardBackgroundColor(ThemeManager.color(this@AppUsageActivity, "card"))
+            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
         val inner = LinearLayout(this).apply {
@@ -189,13 +191,8 @@ class AppUsageActivity : AppCompatActivity() {
                 maxLines = 2
                 setPadding(dp(5), dp(11), dp(5), dp(11))
                 setTextColor(if (chosen) Color.WHITE else ThemeManager.color(this@AppUsageActivity, "text"))
-                background = roundedBackground(
-                    if (chosen) withAlpha(ThemeManager.color(this@AppUsageActivity, "primary"), 0.78f)
-                    else ThemeManager.color(this@AppUsageActivity, "cardAlt"),
-                    if (chosen) ThemeManager.color(this@AppUsageActivity, "primary") else ThemeManager.color(this@AppUsageActivity, "muted"),
-                    11, if (chosen) 2 else 1
-                )
-                elevation = if (chosen) dp(3).toFloat() else 0f
+                background = if (chosen) Design3D.accentGradient(this@AppUsageActivity, 14) else Design3D.glass(this@AppUsageActivity, 14)
+                elevation = if (chosen) dp(8).toFloat() else dp(4).toFloat()
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { if (!chosen) onSelect(index) }
@@ -315,10 +312,11 @@ class AppUsageActivity : AppCompatActivity() {
 
         items.forEachIndexed { index, item ->
             val card = CardView(this).apply {
-                radius = dp(15).toFloat()
-                cardElevation = dp(2).toFloat()
+                radius = dp(24).toFloat()
+                cardElevation = dp(14).toFloat()
+                maxCardElevation = dp(22).toFloat()
                 useCompatPadding = true
-                setCardBackgroundColor(ThemeManager.color(this@AppUsageActivity, if (index % 2 == 0) "card" else "cardAlt"))
+                setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
             }
             val content = LinearLayout(this).apply {
@@ -329,6 +327,12 @@ class AppUsageActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
+            titleRow.addView(android.widget.ImageView(this).apply {
+                try { setImageDrawable(packageManager.getApplicationIcon(item.pkg)) } catch (_: Exception) { setImageDrawable(packageManager.defaultActivityIcon) }
+                background = Design3D.softBox(this@AppUsageActivity, 14)
+                elevation = dp(6).toFloat()
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
             titleRow.addView(TextView(this).apply {
                 text = item.name
                 textSize = 16f
@@ -341,7 +345,9 @@ class AppUsageActivity : AppCompatActivity() {
                 textSize = 11f
                 setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
                 setPadding(dp(8), dp(4), dp(8), dp(4))
-                background = roundedBackground(ThemeManager.color(this@AppUsageActivity, "cardAlt"), ThemeManager.color(this@AppUsageActivity, "muted"), 8, 1)
+                background = Design3D.pill(this@AppUsageActivity)
+                setTextColor(Color.WHITE)
+                elevation = dp(5).toFloat()
             })
             content.addView(titleRow)
             content.addView(TextView(this).apply {
@@ -366,6 +372,14 @@ class AppUsageActivity : AppCompatActivity() {
                 setTextColor(ThemeManager.color(this@AppUsageActivity, "primary"))
                 setPadding(0, 0, 0, dp(8))
             })
+            val shareOfMax = if ((all.maxOfOrNull { it.bytes } ?: 0L) > 0L) (item.bytes.toDouble() / (all.maxOfOrNull { it.bytes } ?: 1L)) else 0.0
+            content.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progress = (shareOfMax * 1000).toInt().coerceIn(0, 1000)
+                progressTintList = android.content.res.ColorStateList.valueOf(ThemeManager.color(this@AppUsageActivity, "accent"))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(ThemeManager.color(this@AppUsageActivity, "background"))
+                elevation = dp(3).toFloat()
+            }, LinearLayout.LayoutParams(-1, dp(11)).apply { bottomMargin = dp(4) })
             val traffic = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(7), 0, 0)

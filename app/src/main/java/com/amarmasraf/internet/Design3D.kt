@@ -42,23 +42,39 @@ object Design3D {
     }
 
     fun accentGradient(context: Context, radiusDp: Int = 24): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.LEFT_RIGHT,
-        intArrayOf(ThemeManager.color(context, "primary"), ThemeManager.color(context, "accent"), ThemeManager.color(context, "download"))
-    ).apply { cornerRadius = dp(context, radiusDp).toFloat() }
-
-    fun softBox(context: Context, radiusDp: Int = 18): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(ThemeManager.color(context, "background"), ThemeManager.color(context, "dark"))
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(
+            blend(ThemeManager.color(context, "primary"), Color.WHITE, 0.35f),
+            ThemeManager.color(context, "primary"),
+            ThemeManager.color(context, "accent"),
+            blend(ThemeManager.color(context, "download"), Color.BLACK, 0.30f)
+        )
     ).apply {
         cornerRadius = dp(context, radiusDp).toFloat()
-        setStroke(dp(context, 1), Color.argb(55, 255, 255, 255))
+        setStroke(dp(context, 2), Color.argb(170, 255, 255, 255))
     }
 
+    fun softBox(context: Context, radiusDp: Int = 18): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(
+            blend(ThemeManager.color(context, "background"), Color.WHITE, 0.30f),
+            ThemeManager.color(context, "background"),
+            blend(ThemeManager.color(context, "dark"), Color.BLACK, 0.30f)
+        )
+    ).apply {
+        cornerRadius = dp(context, radiusDp).toFloat()
+        setStroke(dp(context, 2), Color.argb(120, 255, 255, 255))
+    }
+
+    /** Glossy pill/badge face for ranks, percentages and usage values. */
+    fun pill(context: Context, radiusDp: Int = 999): GradientDrawable = accentGradient(context, radiusDp)
+
     /** Give any card real depth: big radius, strong shadow, glass fill. */
-    fun elevate(card: CardView, radiusDp: Int = 24, elevationDp: Int = 10): CardView {
+    fun elevate(card: CardView, radiusDp: Int = 26, elevationDp: Int = 16): CardView {
         card.radius = dp(card.context, radiusDp).toFloat()
         card.cardElevation = dp(card.context, elevationDp).toFloat()
-        card.maxCardElevation = dp(card.context, elevationDp + 4).toFloat()
+        card.maxCardElevation = dp(card.context, elevationDp + 8).toFloat()
+        card.translationZ = dp(card.context, 2).toFloat()
         card.setCardBackgroundColor(Color.TRANSPARENT)
         card.background = glass(card.context, radiusDp)
         card.clipToOutline = true
@@ -67,8 +83,9 @@ object Design3D {
 
     fun elevateAccent(card: CardView, radiusDp: Int = 24): CardView {
         card.radius = dp(card.context, radiusDp).toFloat()
-        card.cardElevation = dp(card.context, 12).toFloat()
-        card.maxCardElevation = dp(card.context, 16).toFloat()
+        card.cardElevation = dp(card.context, 18).toFloat()
+        card.maxCardElevation = dp(card.context, 26).toFloat()
+        card.translationZ = dp(card.context, 2).toFloat()
         card.setCardBackgroundColor(Color.TRANSPARENT)
         card.background = accentGradient(card.context, radiusDp)
         card.clipToOutline = true
