@@ -7,6 +7,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.NetworkInterface
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
@@ -18,157 +20,466 @@ class AdvancedUsageActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); build() }
 
+    private fun dp(v: Int): Int = Design3D.dp(this, v)
+    private fun t(fa: String, en: String): String = LanguageCalendar.text(this, fa, en)
+
     private fun build() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20,25,20,30)
+            setPadding(dp(20), dp(24), dp(20), dp(36))
             background = Design3D.screenBackground(this@AdvancedUsageActivity)
         }
-        root.addView(TextView(this).apply {
-            text=LanguageCalendar.text(this, "⚙️ امکانات پیشرفته مصرف", "⚙️ Advanced usage options"); textSize=22f; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setPadding(0,0,0,15)
+
+        // ---- Header: one calm title, nothing piled on it ----
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(22)) }
+        }
+        header.addView(TextView(this).apply {
+            text = "⚙️"; textSize = 26f; gravity = Gravity.CENTER
+            background = Design3D.accentGradient(this@AdvancedUsageActivity, 18)
+            elevation = dp(10).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginEnd = dp(14) }
         })
+        val headerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        headerText.addView(TextView(this).apply {
+            text = t("تنظیمات", "Settings"); textSize = 25f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        })
+        headerText.addView(TextView(this).apply {
+            text = t("مرتب و خلوت؛ هر بخش سر جای خودش", "Tidy and uncluttered; everything in its place")
+            textSize = 12.5f; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setPadding(0, dp(4), 0, 0)
+        })
+        header.addView(headerText)
+        root.addView(header)
 
         if (!UsageFeatureUtils.hasUsageAccess(this)) {
-            root.addView(card("دسترسی لازم است", "برای محاسبه درست گزارش‌ها، دسترسی آمار مصرف را در تنظیمات اندروید فعال کنید.").apply {
-                setOnClickListener { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            })
+            val warn = sectionCard(7, "🔐",
+                t("دسترسی لازم است", "Permission needed"),
+                t("برای محاسبه درست گزارش‌ها، دسترسی آمار مصرف را فعال کنید؛ برای باز کردن تنظیمات اندروید بزنید.",
+                    "Enable Usage Access for accurate reports; tap to open Android settings."))
+            actionRow(warn, 7, "🔐", t("فعال‌کردن دسترسی آمار مصرف", "Enable Usage Access"),
+                t("تنظیمات اندروید باز می‌شود", "Opens Android settings"), last = true) {
+                startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
         }
 
-        // Moved from Home at Ali's request: package status/forecast lives in Settings.
-        root.addView(card("📦 وضعیت بسته و پیش‌بینی مصرف", packageForecastStatus()))
-        root.addView(card("📅 بودجه امروز", todayBudget()))
-        root.addView(TextView(this).apply {
-            text=LanguageCalendar.text(this, "⚙️ تنظیمات بسته اینترنت", "⚙️ Data plan settings"); textSize=17f; typeface=Design3D.bold; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setPadding(0,14,0,4)
+        // ---- 1) Package status hero: forecast + today's budget in one colourful 3D card ----
+        val heroBody = sectionCard(0, "📦",
+            t("وضعیت بسته و پیش‌بینی مصرف", "Package status & forecast"),
+            t("خلاصه چرخه فعلی در یک نگاه", "Your current cycle at a glance"), colourful = true)
+        heroBody.addView(heroText(packageForecastStatus()))
+        heroBody.addView(divider(white = true))
+        heroBody.addView(TextView(this).apply {
+            text = t("📅 بودجه امروز", "📅 Today's budget")
+            textSize = 14.5f; typeface = Design3D.bold; setTextColor(Color.WHITE)
         })
+        heroBody.addView(heroText(todayBudget()))
 
-        root.addView(Button(this).apply {
-            text = LanguageCalendar.text(this, "🎨 انتخاب تم و رنگ کارت‌ها", "🎨 Choose theme and card colors")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { showThemePicker() }
-        })
+        // ---- 2) Appearance & language: three calm rows, current value on each ----
+        val lookBody = sectionCard(1, "🎨",
+            t("ظاهر و زبان", "Appearance & language"),
+            t("تم، زبان و تقویم برنامه", "Theme, language and calendar"))
+        actionRow(lookBody, 1, "🎨", t("تم و رنگ کارت‌ها", "Theme & card colors"),
+            ThemeManager.name(ThemeManager.current(this))) { showThemePicker() }
+        actionRow(lookBody, 4, "🌐", t("زبان برنامه", "App language"),
+            if (LanguageCalendar.isEnglish(this)) "English" else "فارسی") { showLanguagePicker() }
+        actionRow(lookBody, 5, "📅", t("تقویم", "Calendar"),
+            if (LanguageCalendar.isSolar(this)) t("خورشیدی", "Solar Hijri") else t("میلادی", "Gregorian"),
+            last = true) { showCalendarPicker() }
 
-        root.addView(Button(this).apply {
-            text = LanguageCalendar.text(this@AdvancedUsageActivity, "🌐 زبان برنامه: " + if (LanguageCalendar.isEnglish(this@AdvancedUsageActivity)) "English" else "فارسی", "🌐 App language: " + if (LanguageCalendar.isEnglish(this@AdvancedUsageActivity)) "English" else "Persian")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { showLanguagePicker() }
-        })
-        root.addView(Button(this).apply {
-            val solar = LanguageCalendar.isSolar(this@AdvancedUsageActivity)
-            text = LanguageCalendar.text(this@AdvancedUsageActivity, "📅 تقویم: " + if (solar) "خورشیدی" else "میلادی", "📅 Calendar: " + if (solar) "Solar Hijri" else "Gregorian")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { showCalendarPicker() }
-        })
+        // ---- 3) Data-plan settings: grouped fields with air between them ----
+        val planBody = sectionCard(4, "📶",
+            t("تنظیمات بسته اینترنت", "Data plan settings"),
+            t("حجم، هشدار و بودجه مصرف", "Allowance, alerts and budget"))
 
-        root.addView(settingInfo("حجم بسته اینترنت در هر چرخه قبض (گیگابایت)\nمثال: 10 یعنی بسته ۱۰ گیگابایتی.", "Data allowance per billing cycle (GB)\nExample: 10 means a 10 GB plan."))
-        val monthlyLimit=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "حجم بسته به گیگابایت", "Data allowance in GB"); setText(prefs.getFloat("monthly_limit_gb",10f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
-        root.addView(monthlyLimit)
-        root.addView(settingInfo("درصد هشدار بسته (۱ تا ۱۰۰)\nمثال: 80 یعنی هشدار هنگام رسیدن مصرف به ۸۰٪ حجم بسته؛ فقط وقتی هشدارها را روشن کنید.", "Data-limit alert percentage (1–100)\nExample: 80 means alert at 80% of the plan; alerts must be enabled."))
-        val warning=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "درصد هشدار، ۱ تا ۱۰۰", "Alert percentage, 1–100"); setText(prefs.getInt("warning_percent",80).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
-        root.addView(warning)
-        root.addView(settingInfo("هشدارها به‌صورت پیش‌فرض خاموش‌اند. برای دریافت هشدار رسیدن به درصد بالا، این گزینه را روشن کنید.", "Alerts are off by default. Turn this on to receive data-limit notifications."))
-        val notifications=Switch(this).apply { text=LanguageCalendar.text(this, "فعال بودن هشدارهای مصرف", "Enable usage alerts"); setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); isChecked=prefs.getBoolean("notifications_configured", false) && prefs.getBoolean("notifications", false) }
-        root.addView(notifications)
+        subHead(planBody, t("حجم و هشدار", "Allowance & alerts"), first = true)
+        val monthlyLimit = makeEdit(prefs.getFloat("monthly_limit_gb", 10f).toString(),
+            t("حجم بسته به گیگابایت", "Data allowance in GB"), 8194)
+        field(planBody, t("حجم بسته در هر چرخه (گیگابایت)", "Data allowance per cycle (GB)"),
+            t("مثال: 10 یعنی بسته ۱۰ گیگابایتی.", "Example: 10 means a 10 GB plan."), monthlyLimit)
 
-        root.addView(settingInfo("بودجه مصرف روزانه (مگابایت)\nمثال: 500 یعنی هدف روزانه ۵۰۰ مگابایت؛ برای نمایش مقایسه مصرف امروز استفاده می‌شود.", "Daily usage budget (MB)\nExample: 500 MB is your daily target, used to compare today's usage."))
-        val daily=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "بودجه روزانه به مگابایت", "Daily budget in MB"); setText(prefs.getInt("daily_budget_mb",500).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
-        root.addView(daily)
-        root.addView(settingInfo("روز شروع چرخه قبض (۱ تا ۲۸)\nاگر بسته‌تان هر ماه روز اول تمدید می‌شود، مقدار 1 درست است.", "Billing-cycle start day (1–28)\nUse 1 if your data plan renews on the first day of each month."))
-        val billing=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "روز شروع، ۱ تا ۲۸", "Start day, 1–28"); setText(prefs.getInt("billing_start_day",1).toString()); inputType=2; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
-        root.addView(billing)
-        root.addView(settingInfo("ضریب تشخیص مصرف غیرعادی\nمقدار 2.0 یعنی اگر مصرف امروز از دو برابر میانگین ۷ روز گذشته بیشتر شود، هشدار غیرعادی نمایش داده می‌شود.", "Unusual-usage multiplier\n2.0 means today's usage is flagged if it exceeds twice the average of the previous 7 days."))
-        val anomaly=EditText(this).apply { hint=LanguageCalendar.text(this@AdvancedUsageActivity, "ضریب؛ حداقل 1.2", "Multiplier; minimum 1.2"); setText(prefs.getFloat("anomaly_multiplier",2f).toString()); inputType=8194; setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text")); setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted")); background=Design3D.glass(this@AdvancedUsageActivity,14); elevation=Design3D.dp(this@AdvancedUsageActivity,6).toFloat(); setPadding(Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12),Design3D.dp(this@AdvancedUsageActivity,14),Design3D.dp(this@AdvancedUsageActivity,12)) }
-        root.addView(anomaly)
+        val warning = makeEdit(prefs.getInt("warning_percent", 80).toString(),
+            t("درصد هشدار، ۱ تا ۱۰۰", "Alert percentage, 1–100"), 2)
+        field(planBody, t("درصد هشدار بسته", "Data-limit alert percentage"),
+            t("مثال: 80 یعنی هشدار هنگام رسیدن مصرف به ۸۰٪ حجم بسته.", "Example: 80 means alert at 80% of the plan."), warning)
 
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "ذخیره تنظیمات", "Save settings")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
+        val notifications = Switch(this).apply {
+            isChecked = prefs.getBoolean("notifications_configured", false) && prefs.getBoolean("notifications", false)
+        }
+        switchRow(planBody, t("هشدارهای مصرف", "Usage alerts"),
+            t("به‌صورت پیش‌فرض خاموش است؛ برای دریافت هشدار روشنش کنید.",
+                "Off by default; turn on to receive data-limit notifications."), notifications)
+
+        subHead(planBody, t("بودجه و چرخه", "Budget & cycle"))
+        val daily = makeEdit(prefs.getInt("daily_budget_mb", 500).toString(),
+            t("بودجه روزانه به مگابایت", "Daily budget in MB"), 2)
+        field(planBody, t("بودجه مصرف روزانه (مگابایت)", "Daily usage budget (MB)"),
+            t("مثال: 500 یعنی هدف روزانه ۵۰۰ مگابایت.", "Example: 500 MB is your daily target."), daily)
+
+        val billing = makeEdit(prefs.getInt("billing_start_day", 1).toString(),
+            t("روز شروع، ۱ تا ۲۸", "Start day, 1–28"), 2)
+        field(planBody, t("روز شروع چرخه قبض", "Billing-cycle start day"),
+            t("اگر بسته‌تان هر ماه روز اول تمدید می‌شود، مقدار 1 درست است.",
+                "Use 1 if your plan renews on the first day of each month."), billing)
+
+        subHead(planBody, t("هشدار هوشمند", "Smart alert"))
+        val anomaly = makeEdit(prefs.getFloat("anomaly_multiplier", 2f).toString(),
+            t("ضریب؛ حداقل 1.2", "Multiplier; minimum 1.2"), 8194)
+        field(planBody, t("ضریب تشخیص مصرف غیرعادی", "Unusual-usage multiplier"),
+            t("مقدار 2.0 یعنی اگر مصرف امروز از دو برابر میانگین ۷ روز گذشته بیشتر شود، هشدار داده می‌شود.",
+                "2.0 flags today if it exceeds twice the previous 7-day average."), anomaly, last = true)
+
+        planBody.addView(Button(this).apply {
+            text = t("💾 ذخیره تنظیمات", "💾 Save settings")
+            textSize = 16f; typeface = Design3D.bold; setTextColor(Color.WHITE)
+            background = Design3D.accentGradient(this@AdvancedUsageActivity, 18)
+            elevation = dp(12).toFloat()
+            layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(10), 0, 0) }
             setOnClickListener {
                 prefs.edit()
                     .putFloat("monthly_limit_gb", monthlyLimit.text.toString().toFloatOrNull()?.coerceAtLeast(0.1f) ?: 10f)
-                    .putInt("warning_percent", warning.text.toString().toIntOrNull()?.coerceIn(1,100) ?: 80)
+                    .putInt("warning_percent", warning.text.toString().toIntOrNull()?.coerceIn(1, 100) ?: 80)
                     .putBoolean("notifications", notifications.isChecked)
                     .putBoolean("notifications_configured", true)
-                    .putInt("daily_budget_mb",daily.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 500)
-                    .putInt("billing_start_day",billing.text.toString().toIntOrNull()?.coerceIn(1,28) ?: 1)
-                    .putFloat("anomaly_multiplier",anomaly.text.toString().toFloatOrNull()?.coerceAtLeast(1.2f) ?: 2f).apply()
-                Toast.makeText(this@AdvancedUsageActivity,LanguageCalendar.text(this@AdvancedUsageActivity,"تنظیمات ذخیره شد","Settings saved"),Toast.LENGTH_SHORT).show()
+                    .putInt("daily_budget_mb", daily.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 500)
+                    .putInt("billing_start_day", billing.text.toString().toIntOrNull()?.coerceIn(1, 28) ?: 1)
+                    .putFloat("anomaly_multiplier", anomaly.text.toString().toFloatOrNull()?.coerceAtLeast(1.2f) ?: 2f).apply()
+                Toast.makeText(this@AdvancedUsageActivity, t("تنظیمات ذخیره شد", "Settings saved"), Toast.LENGTH_SHORT).show()
                 if (notifications.isChecked) scheduleUsageAlerts() else cancelUsageAlerts()
                 build()
             }
         })
 
-        root.addView(card("📊 چرخه قبض", billingStatus()))
-        root.addView(card("⚠️ مصرف غیرعادی", anomalyStatus()))
-        root.addView(card("📶 اطلاعات شبکه", networkStatus()))
-        root.addView(card("⚖️ سهم سیم‌کارت و وای‌فای در چرخه", networkShareStatus()))
-        root.addView(card("🏆 رکورد و میانگین ۷ روز اخیر", sevenDayRecordStatus()))
-        root.addView(card("📡 Hotspot / Tethering", hotspotStatus()))
+        // ---- 4) Reports: closed until tapped, so the page stays uncluttered ----
+        val reportBody = sectionCard(2, "📊",
+            t("گزارش‌ها و وضعیت", "Reports & status"),
+            t("هر گزارش فقط وقتی باز می‌شود که رویش بزنید", "Each report opens only when you tap it"))
+        expandableRow(reportBody, 2, "📊", t("چرخه قبض", "Billing cycle")) { billingStatus() }
+        expandableRow(reportBody, 7, "⚠️", t("مصرف غیرعادی", "Unusual usage")) { anomalyStatus() }
+        expandableRow(reportBody, 8, "📶", t("اطلاعات شبکه", "Network info")) { networkStatus() }
+        expandableRow(reportBody, 3, "⚖️", t("سهم سیم‌کارت و وای‌فای در چرخه", "Mobile vs Wi-Fi share")) { networkShareStatus() }
+        expandableRow(reportBody, 6, "🏆", t("رکورد و میانگین ۷ روز اخیر", "Last 7 days record & average")) { sevenDayRecordStatus() }
+        expandableRow(reportBody, 9, "📡", "Hotspot / Tethering", last = true) { hotspotStatus() }
 
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "🔎 جستجو و مرتب‌سازی برنامه‌ها", "🔎 Search and sort apps")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { startActivity(Intent(this@AdvancedUsageActivity,AppUsageActivity::class.java)) }
+        // ---- 5) Tools: one tidy list of actions ----
+        val toolsBody = sectionCard(5, "🛠️",
+            t("ابزارها", "Tools"),
+            t("خروجی، اعلان و تنظیمات سیستم", "Export, notification and system settings"))
+        actionRow(toolsBody, 4, "🔎", t("جستجو و مرتب‌سازی برنامه‌ها", "Search and sort apps"),
+            t("مصرف هر برنامه را جدا ببینید", "See each app's usage")) {
+            startActivity(Intent(this@AdvancedUsageActivity, AppUsageActivity::class.java))
+        }
+        actionRow(toolsBody, 5, "📄", t("خروجی CSV", "Export CSV"),
+            t("گزارش مصرف در فایل جدولی", "Usage report as a spreadsheet file")) {
+            startActivity(Intent(this@AdvancedUsageActivity, CsvExportActivity::class.java))
+        }
+        val liveOn = prefs.getBoolean("live_usage_enabled", false)
+        actionRow(toolsBody, 6, "🔔", t("نمایش مصرف در نوار اعلان", "Usage in notification bar"),
+            if (liveOn) t("روشن است؛ برای خاموش‌کردن بزنید", "On; tap to turn off")
+            else t("خاموش است؛ برای روشن‌کردن بزنید", "Off; tap to turn on")) {
+            toggleLiveUsage(liveOn)
+        }
+        actionRow(toolsBody, 0, "📤", t("اشتراک‌گذاری گزارش چرخه بسته", "Share billing-cycle report"),
+            t("ارسال خلاصه مصرف این چرخه", "Send this cycle's summary")) { shareCycleReport() }
+        actionRow(toolsBody, 1, "🛡️", t("تنظیمات مصرف داده اندروید", "Android data usage settings"),
+            t("صرفه‌جویی داده و تنظیمات سیستم", "Data saver and system settings")) { openSystemDataSettings() }
+        actionRow(toolsBody, 7, "🚫", t("محدودیت داده پس‌زمینه", "Background data restrictions"),
+            t("برنامه‌هایی که در پس‌زمینه محدود شده‌اند", "Apps restricted in the background"),
+            last = true) {
+            try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS)) }
+            catch (_: Exception) { openSystemDataSettings() }
+        }
+
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
         })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "📄 خروجی CSV", "📄 Export CSV")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { startActivity(Intent(this@AdvancedUsageActivity,CsvExportActivity::class.java)) }
+        animateSections()
+    }
+
+    private fun toggleLiveUsage(currentlyOn: Boolean) {
+        if (currentlyOn) {
+            prefs.edit().putBoolean("live_usage_enabled", false).apply()
+            stopService(Intent(this, UsageMonitorService::class.java))
+            Toast.makeText(this, t("نمایش مصرف در نوار اعلان خاموش شد", "Usage notification disabled"), Toast.LENGTH_SHORT).show()
+            build()
+            return
+        }
+        if (!UsageFeatureUtils.hasUsageAccess(this)) {
+            Toast.makeText(this, t("ابتدا دسترسی آمار مصرف را فعال کنید", "Enable Usage Access first"), Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            return
+        }
+        prefs.edit().putBoolean("live_usage_enabled", true).apply()
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8001)
+        androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, UsageMonitorService::class.java))
+        Toast.makeText(this, t("نمایش مصرف در نوار اعلان فعال شد", "Usage notification enabled"), Toast.LENGTH_SHORT).show()
+        build()
+    }
+
+    /** One spacious 3D section card; returns its body to fill. */
+    private fun sectionCard(colourIndex: Int, icon: String, title: String, subtitle: String,
+                            colourful: Boolean = false): LinearLayout {
+        val card = CardView(this).apply {
+            radius = dp(28).toFloat()
+            cardElevation = dp(16).toFloat()
+            maxCardElevation = dp(26).toFloat()
+            translationZ = dp(2).toFloat()
+            setCardBackgroundColor(Color.TRANSPARENT)
+            background = if (colourful) Design3D.colourful(context, colourIndex, 28)
+                         else Design3D.glass(context, 28)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(22)) }
+        }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(this).apply {
+            text = icon; textSize = 20f; gravity = Gravity.CENTER
+            background = if (colourful) Design3D.pill(this@AdvancedUsageActivity, 16)
+                         else Design3D.colourful(this@AdvancedUsageActivity, colourIndex, 16)
+            elevation = dp(7).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(13) }
         })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "🔔 فعال‌سازی نمایش مصرف در نوار اعلان", "🔔 Show usage in notification")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
+        val headText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        headText.addView(TextView(this).apply {
+            text = title; textSize = 17f; typeface = Design3D.bold
+            setTextColor(if (colourful) Color.WHITE else ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        })
+        headText.addView(TextView(this).apply {
+            text = subtitle; textSize = 12f
+            setTextColor(if (colourful) Color.argb(225, 255, 255, 255)
+                         else ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setPadding(0, dp(3), 0, 0)
+        })
+        head.addView(headText)
+        inner.addView(head)
+        inner.addView(divider(white = colourful))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        inner.addView(body)
+        card.addView(inner)
+        root.addView(card)
+        return body
+    }
+
+    private fun divider(white: Boolean = false): View = View(this).apply {
+        setBackgroundColor(if (white) Color.argb(70, 255, 255, 255)
+                           else Color.argb(45, 255, 255, 255))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(16), 0, dp(16)) }
+    }
+
+    private fun heroText(body: String): TextView = TextView(this).apply {
+        text = body; textSize = 13.5f; setTextColor(Color.argb(238, 255, 255, 255))
+        setLineSpacing(0f, 1.35f)
+        setPadding(0, dp(2), 0, 0)
+    }
+
+    private fun subHead(body: LinearLayout, title: String, first: Boolean = false) {
+        body.addView(TextView(this).apply {
+            text = title; textSize = 13f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "accent"))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, if (first) 0 else dp(8), 0, dp(14))
+            }
+        })
+    }
+
+    private fun makeEdit(value: String, hintText: String, type: Int): EditText = EditText(this).apply {
+        hint = hintText
+        setText(value)
+        inputType = type
+        textSize = 16f; typeface = Design3D.bold
+        gravity = Gravity.CENTER
+        setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        setHintTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+        background = Design3D.softBox(this@AdvancedUsageActivity, 16)
+        elevation = dp(6).toFloat()
+        minHeight = dp(56)
+        setPadding(dp(16), dp(13), dp(16), dp(13))
+        layoutParams = LinearLayout.LayoutParams(-1, -2)
+    }
+
+    /** Label + short hint + input, with real air around it. */
+    private fun field(body: LinearLayout, label: String, hint: String, edit: EditText, last: Boolean = false) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, if (last) dp(18) else dp(20))
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = label; textSize = 14.5f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        })
+        box.addView(TextView(this).apply {
+            text = hint; textSize = 11.5f
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setLineSpacing(0f, 1.3f)
+            setPadding(0, dp(4), 0, dp(10))
+        })
+        box.addView(edit)
+        body.addView(box)
+    }
+
+    private fun switchRow(body: LinearLayout, label: String, hint: String, switch: Switch) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Design3D.softBox(this@AdvancedUsageActivity, 18)
+            elevation = dp(6).toFloat()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(22)) }
+            setOnClickListener { switch.isChecked = !switch.isChecked }
+        }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        texts.addView(TextView(this).apply {
+            text = label; textSize = 14.5f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        })
+        texts.addView(TextView(this).apply {
+            text = hint; textSize = 11.5f
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setLineSpacing(0f, 1.3f)
+            setPadding(0, dp(4), dp(10), 0)
+        })
+        row.addView(texts)
+        row.addView(switch)
+        body.addView(row)
+    }
+
+    /** Tidy tappable row: colourful icon chip, title, current value, chevron. */
+    private fun actionRow(body: LinearLayout, colourIndex: Int, icon: String, title: String,
+                          value: String, last: Boolean = false, action: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true; isFocusable = true
+            background = Design3D.softBox(this@AdvancedUsageActivity, 18)
+            elevation = dp(6).toFloat()
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, if (last) 0 else dp(12))
+            }
+            setOnClickListener { action() }
+        }
+        row.addView(TextView(this).apply {
+            text = icon; textSize = 18f; gravity = Gravity.CENTER
+            background = Design3D.colourful(this@AdvancedUsageActivity, colourIndex, 14)
+            elevation = dp(6).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+        })
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        texts.addView(TextView(this).apply {
+            text = title; textSize = 14.5f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+        })
+        texts.addView(TextView(this).apply {
+            text = value; textSize = 12f
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setPadding(0, dp(3), 0, 0)
+        })
+        row.addView(texts)
+        row.addView(TextView(this).apply {
+            text = "‹"; textSize = 24f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setPadding(dp(6), 0, dp(2), 0)
+        })
+        body.addView(row)
+    }
+
+    /** Report row that stays closed until tapped; its text is computed on first open. */
+    private fun expandableRow(body: LinearLayout, colourIndex: Int, icon: String, title: String,
+                              last: Boolean = false, provider: () -> String) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 0, 0, if (last) 0 else dp(12))
+            }
+        }
+        val detail = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
+            setLineSpacing(0f, 1.4f)
+            background = Design3D.glass(this@AdvancedUsageActivity, 16)
+            elevation = dp(4).toFloat()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(8), 0, 0) }
+        }
+        var loaded = false
+        val chevron = TextView(this).apply {
+            text = t("⌄ باز کن", "⌄ Open"); textSize = 11.5f; typeface = Design3D.bold
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = Design3D.colourful(this@AdvancedUsageActivity, colourIndex, 999)
+            elevation = dp(5).toFloat()
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true; isFocusable = true
+            background = Design3D.softBox(this@AdvancedUsageActivity, 18)
+            elevation = dp(6).toFloat()
+            setPadding(dp(14), dp(13), dp(14), dp(13))
             setOnClickListener {
-                if (!UsageFeatureUtils.hasUsageAccess(this@AdvancedUsageActivity)) {
-                    Toast.makeText(this@AdvancedUsageActivity, LanguageCalendar.text(this@AdvancedUsageActivity,"ابتدا دسترسی آمار مصرف را فعال کنید","Enable Usage Access first"), Toast.LENGTH_LONG).show()
-                    startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    return@setOnClickListener
+                val opening = detail.visibility != View.VISIBLE
+                if (opening && !loaded) { detail.text = provider(); loaded = true }
+                detail.visibility = if (opening) View.VISIBLE else View.GONE
+                chevron.text = if (opening) t("⌃ ببند", "⌃ Close") else t("⌄ باز کن", "⌄ Open")
+                if (opening) {
+                    detail.alpha = 0f
+                    detail.translationY = dp(12).toFloat()
+                    detail.animate().alpha(1f).translationY(0f).setDuration(280).start()
                 }
-                prefs.edit().putBoolean("live_usage_enabled", true).apply()
-                if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8001)
-                androidx.core.content.ContextCompat.startForegroundService(this@AdvancedUsageActivity,Intent(this@AdvancedUsageActivity,UsageMonitorService::class.java))
-                Toast.makeText(this@AdvancedUsageActivity,LanguageCalendar.text(this@AdvancedUsageActivity,"نمایش مصرف در نوار اعلان فعال شد","Usage notification enabled"),Toast.LENGTH_SHORT).show()
             }
+        }
+        row.addView(TextView(this).apply {
+            text = icon; textSize = 18f; gravity = Gravity.CENTER
+            background = Design3D.colourful(this@AdvancedUsageActivity, colourIndex, 14)
+            elevation = dp(6).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
         })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "⏹ خاموش‌کردن نمایش مصرف در نوار اعلان", "⏹ Hide usage notification")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener {
-                prefs.edit().putBoolean("live_usage_enabled", false).apply()
-                stopService(Intent(this@AdvancedUsageActivity, UsageMonitorService::class.java))
-                Toast.makeText(this@AdvancedUsageActivity,LanguageCalendar.text(this@AdvancedUsageActivity,"نمایش مصرف در نوار اعلان خاموش شد","Usage notification disabled"),Toast.LENGTH_SHORT).show()
-            }
+        row.addView(TextView(this).apply {
+            text = title; textSize = 14.5f; typeface = Design3D.bold
+            setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "📤 اشتراک‌گذاری گزارش چرخه بسته", "📤 Share billing-cycle report")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { shareCycleReport() }
-        })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "🛡️ تنظیمات مصرف داده و صرفه‌جویی اندروید", "🛡️ Android data usage & saver settings")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener { openSystemDataSettings() }
-        })
-        root.addView(Button(this).apply {
-            text=LanguageCalendar.text(this, "🚫 محدودیت داده پس‌زمینه برنامه‌ها", "🚫 Background data restrictions")
-            setTextColor(android.graphics.Color.WHITE)
-            background=Design3D.accentGradient(this@AdvancedUsageActivity,16); elevation=Design3D.dp(this@AdvancedUsageActivity,8).toFloat()
-            setOnClickListener {
-                try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS)) }
-                catch (_: Exception) { openSystemDataSettings() }
-            }
-        })
-        setContentView(ScrollView(this).apply { addView(root) })
+        row.addView(chevron)
+        container.addView(row)
+        container.addView(detail)
+        body.addView(container)
+    }
+
+    private fun animateSections() {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            child.alpha = 0f
+            child.translationY = dp(26).toFloat()
+            child.animate().alpha(1f).translationY(0f)
+                .setStartDelay((i * 70).toLong()).setDuration(360).start()
+        }
     }
 
     private fun networkShareStatus(): String {
@@ -324,22 +635,6 @@ class AdvancedUsageActivity : AppCompatActivity() {
             }
             .setNegativeButton("انصراف", null)
             .show()
-    }
-
-    private fun card(title:String,body:String)=CardView(this).apply{
-        radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat(); setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
-        layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,4)}
-        val l=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(18,15,18,15)}
-        l.addView(TextView(context).apply{text=title;textSize=15f;setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "text"));typeface=android.graphics.Typeface.DEFAULT_BOLD})
-        l.addView(TextView(context).apply{text=body;textSize=13f;setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"));setPadding(0,7,0,0)})
-        addView(l)
-    }
-
-    private fun settingInfo(textFa: String, textEn: String): TextView = TextView(this).apply {
-        text = LanguageCalendar.text(this@AdvancedUsageActivity, textFa, textEn)
-        textSize = 13f
-        setTextColor(ThemeManager.color(this@AdvancedUsageActivity, "muted"))
-        setPadding(2, 12, 2, 3)
     }
 
     private fun todayBudget():String{
