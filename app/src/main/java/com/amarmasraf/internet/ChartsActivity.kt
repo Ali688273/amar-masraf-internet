@@ -70,6 +70,7 @@ class ChartsActivity:AppCompatActivity(){
    if(selectedMode==0)targetRoot.addView(createHourly(snapshot.hourly))
    targetRoot.addView(createChart("سیم‌کارت",snapshot.mobile))
    targetRoot.addView(createChart("وای‌فای",snapshot.wifi))
+   targetRoot.addView(insights(snapshot,selectedMode))
    targetRoot.addView(summary(snapshot))
   }
  }
@@ -124,6 +125,30 @@ class ChartsActivity:AppCompatActivity(){
    box.addView(row)
   }
   card.addView(box);return card
+ }
+ private fun insights(snapshot:Snapshot,selectedMode:Int)=CardView(this).apply{
+  radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "card"));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}
+  val combined=snapshot.mobile.indices.map{snapshot.mobile[it]+snapshot.wifi[it]}
+  val total=combined.sum()
+  val average=if(combined.isNotEmpty())total/combined.size else 0L
+  val peak=combined.maxOrNull()?:0L
+  val peakIndex=combined.indexOf(peak)
+  val peakOffset=peakIndex-(combined.size-1)
+  val peakLabel=when(selectedMode){
+   0->if(peakOffset==0)LanguageCalendar.text(this@ChartsActivity, "امروز", "Today") else if(LanguageCalendar.isEnglish(this@ChartsActivity)) (-peakOffset).toString()+" days ago" else (-peakOffset).toString()+" روز پیش"
+   1->LanguageCalendar.monthYear(this@ChartsActivity, monthDate(peakOffset).time)
+   else->LanguageCalendar.year(this@ChartsActivity, yearDate(peakOffset).time)
+  }
+  val mobileTotal=snapshot.mobile.sum()
+  val mobileShare=if(total>0)mobileTotal.toDouble()*100.0/total else 0.0
+  val busiestHour=if(snapshot.hourly.isNotEmpty())snapshot.hourly.indices.maxByOrNull{snapshot.hourly[it]} else null
+  val hourLine=if(busiestHour!=null)LanguageCalendar.text(this@ChartsActivity, "\n⏰ پرمصرف‌ترین ساعت امروز: "+String.format(Locale.US,"%02d:00",busiestHour)+" • "+format(snapshot.hourly[busiestHour]), "\n⏰ Busiest hour today: "+String.format(Locale.US,"%02d:00",busiestHour)+" • "+format(snapshot.hourly[busiestHour])) else ""
+  addView(TextView(context).apply{
+   text=LanguageCalendar.text(this@ChartsActivity,
+    "💡 بینش این نمودار\nمجموع بازه: "+format(total)+"\nمیانگین هر دوره: "+format(average)+"\n🏆 رکورد مصرف: "+peakLabel+" • "+format(peak)+"\n⚖️ سهم سیم‌کارت: "+String.format(Locale.US,"%.0f",mobileShare)+"٪ • سهم وای‌فای: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"٪"+hourLine,
+    "💡 Chart insights\nRange total: "+format(total)+"\nAverage per period: "+format(average)+"\n🏆 Peak usage: "+peakLabel+" • "+format(peak)+"\n⚖️ Mobile share: "+String.format(Locale.US,"%.0f",mobileShare)+"% • Wi-Fi share: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"%"+hourLine)
+   textSize=14f;setTextColor(ThemeManager.color(this@ChartsActivity, "text"));setPadding(18,18,18,18)
+  })
  }
  private fun summary(snapshot:Snapshot)=CardView(this).apply{
   radius=20f;cardElevation=Design3D.dp(context,10).toFloat();setCardBackgroundColor(ThemeManager.color(this@ChartsActivity, "cardAlt"));layoutParams=LinearLayout.LayoutParams(-1,-2)

@@ -98,6 +98,8 @@ class AdvancedUsageActivity : AppCompatActivity() {
         root.addView(card("📊 چرخه قبض", billingStatus()))
         root.addView(card("⚠️ مصرف غیرعادی", anomalyStatus()))
         root.addView(card("📶 اطلاعات شبکه", networkStatus()))
+        root.addView(card("⚖️ سهم سیم‌کارت و وای‌فای در چرخه", networkShareStatus()))
+        root.addView(card("🏆 رکورد و میانگین ۷ روز اخیر", sevenDayRecordStatus()))
         root.addView(card("📡 Hotspot / Tethering", hotspotStatus()))
 
         root.addView(Button(this).apply {
@@ -139,7 +141,99 @@ class AdvancedUsageActivity : AppCompatActivity() {
                 Toast.makeText(this@AdvancedUsageActivity,LanguageCalendar.text(this@AdvancedUsageActivity,"نمایش مصرف در نوار اعلان خاموش شد","Usage notification disabled"),Toast.LENGTH_SHORT).show()
             }
         })
+        root.addView(Button(this).apply {
+            text=LanguageCalendar.text(this, "📤 اشتراک‌گذاری گزارش چرخه بسته", "📤 Share billing-cycle report")
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "accent"))
+            setOnClickListener { shareCycleReport() }
+        })
+        root.addView(Button(this).apply {
+            text=LanguageCalendar.text(this, "🛡️ تنظیمات مصرف داده و صرفه‌جویی اندروید", "🛡️ Android data usage & saver settings")
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            setOnClickListener { openSystemDataSettings() }
+        })
+        root.addView(Button(this).apply {
+            text=LanguageCalendar.text(this, "🚫 محدودیت داده پس‌زمینه برنامه‌ها", "🚫 Background data restrictions")
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ThemeManager.color(this@AdvancedUsageActivity, "primary"))
+            setOnClickListener {
+                try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS)) }
+                catch (_: Exception) { openSystemDataSettings() }
+            }
+        })
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun networkShareStatus(): String {
+        val p = UsageFeatureUtils.billingPeriod(this)
+        val now = System.currentTimeMillis()
+        val mobile = UsageFeatureUtils.queryTotal(this, ConnectivityManager.TYPE_MOBILE, p.start, now)
+        val wifi = UsageFeatureUtils.queryTotal(this, ConnectivityManager.TYPE_WIFI, p.start, now)
+        val total = mobile + wifi
+        val mobileShare = if (total > 0L) mobile.toDouble() * 100.0 / total else 0.0
+        val wifiShare = if (total > 0L) 100.0 - mobileShare else 0.0
+        return LanguageCalendar.text(this,
+            "سیم‌کارت: ${UsageFeatureUtils.formatBytes(mobile)} (${String.format(java.util.Locale.US, "%.0f", mobileShare)}٪)\nوای‌فای: ${UsageFeatureUtils.formatBytes(wifi)} (${String.format(java.util.Locale.US, "%.0f", wifiShare)}٪)\nمجموع چرخه: ${UsageFeatureUtils.formatBytes(total)}",
+            "Mobile: ${UsageFeatureUtils.formatBytes(mobile)} (${String.format(java.util.Locale.US, "%.0f", mobileShare)}%)\nWi-Fi: ${UsageFeatureUtils.formatBytes(wifi)} (${String.format(java.util.Locale.US, "%.0f", wifiShare)}%)\nCycle total: ${UsageFeatureUtils.formatBytes(total)}")
+    }
+
+    private fun sevenDayRecordStatus(): String {
+        var total = 0L
+        var busiest = 0L
+        var busiestLabel = ""
+        for (i in 0..6) {
+            val c = java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, -i)
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val start = c.timeInMillis
+            val end = minOf(start + 86_400_000L, System.currentTimeMillis())
+            val used = UsageFeatureUtils.totalMobileWifi(this, UsageFeatureUtils.Period(start, end))
+            total += used
+            if (used > busiest) {
+                busiest = used
+                busiestLabel = if (i == 0) LanguageCalendar.text(this, "امروز", "Today") else LanguageCalendar.date(this, start)
+            }
+        }
+        val average = total / 7L
+        return LanguageCalendar.text(this,
+            "مجموع ۷ روز اخیر: ${UsageFeatureUtils.formatBytes(total)}\nمیانگین روزانه: ${UsageFeatureUtils.formatBytes(average)}\nپرمصرف‌ترین روز: $busiestLabel • ${UsageFeatureUtils.formatBytes(busiest)}",
+            "Last 7 days total: ${UsageFeatureUtils.formatBytes(total)}\nDaily average: ${UsageFeatureUtils.formatBytes(average)}\nBusiest day: $busiestLabel • ${UsageFeatureUtils.formatBytes(busiest)}")
+    }
+
+    private fun shareCycleReport() {
+        val p = UsageFeatureUtils.billingPeriod(this)
+        val now = System.currentTimeMillis()
+        val mobile = UsageFeatureUtils.queryTotal(this, ConnectivityManager.TYPE_MOBILE, p.start, now)
+        val wifi = UsageFeatureUtils.queryTotal(this, ConnectivityManager.TYPE_WIFI, p.start, now)
+        val limit = (prefs.getFloat("monthly_limit_gb", 10f).coerceAtLeast(0.1f) * 1024.0 * 1024.0 * 1024.0).toLong()
+        val remaining = (limit - mobile).coerceAtLeast(0L)
+        val report = LanguageCalendar.text(this,
+            "📶 گزارش چرخه بسته اینترنت\nسیم‌کارت: ${UsageFeatureUtils.formatBytes(mobile)} از ${UsageFeatureUtils.formatBytes(limit)}\nباقی‌مانده بسته: ${UsageFeatureUtils.formatBytes(remaining)}\nوای‌فای: ${UsageFeatureUtils.formatBytes(wifi)}",
+            "📶 Billing-cycle data report\nMobile: ${UsageFeatureUtils.formatBytes(mobile)} of ${UsageFeatureUtils.formatBytes(limit)}\nRemaining: ${UsageFeatureUtils.formatBytes(remaining)}\nWi-Fi: ${UsageFeatureUtils.formatBytes(wifi)}")
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, report)
+            }
+            startActivity(Intent.createChooser(send, LanguageCalendar.text(this, "اشتراک‌گذاری گزارش", "Share report")))
+        } catch (_: Exception) {
+            Toast.makeText(this, LanguageCalendar.text(this, "برنامه‌ای برای اشتراک‌گذاری پیدا نشد", "No app found for sharing"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSystemDataSettings() {
+        val actions = listOf(
+            "android.settings.DATA_USAGE_SETTINGS",
+            android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,
+            android.provider.Settings.ACTION_WIRELESS_SETTINGS
+        )
+        for (action in actions) {
+            try { startActivity(Intent(action)); return } catch (_: Exception) { }
+        }
+        Toast.makeText(this, LanguageCalendar.text(this, "تنظیمات مصرف داده در این دستگاه باز نشد", "Data settings could not be opened on this device"), Toast.LENGTH_SHORT).show()
     }
 
     private fun packageForecastStatus(): String {

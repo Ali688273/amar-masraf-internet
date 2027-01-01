@@ -376,9 +376,41 @@ class AppUsageActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(dp(1), dp(39)))
             traffic.addView(trafficInfo(LanguageCalendar.text(this, "↑ آپلود", "↑ Upload"), item.tx), LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(traffic)
+            content.addView(TextView(this).apply {
+                text = LanguageCalendar.text(this@AppUsageActivity, "برای جزئیات و تنظیمات داده برنامه بزنید ›", "Tap for details and app data settings ›")
+                textSize = 10f
+                setTextColor(ThemeManager.color(this@AppUsageActivity, "accent"))
+                setPadding(0, dp(9), 0, 0)
+            })
             card.addView(content)
+            card.setOnClickListener { showAppDetail(item) }
             list.addView(card)
         }
+    }
+
+    private fun showAppDetail(item: Item) {
+        val message = LanguageCalendar.text(this,
+            "مجموع: ${UsageFeatureUtils.formatBytes(item.bytes)}\nدانلود: ${UsageFeatureUtils.formatBytes(item.rx)}\nآپلود: ${UsageFeatureUtils.formatBytes(item.tx)}\n${item.pkg}",
+            "Total: ${UsageFeatureUtils.formatBytes(item.bytes)}\nDownload: ${UsageFeatureUtils.formatBytes(item.rx)}\nUpload: ${UsageFeatureUtils.formatBytes(item.tx)}\n${item.pkg}")
+        val builder = android.app.AlertDialog.Builder(this)
+            .setTitle(item.name)
+            .setMessage(message)
+            .setNegativeButton(LanguageCalendar.text(this, "بستن", "Close"), null)
+            .setPositiveButton(LanguageCalendar.text(this, "تنظیمات برنامه و داده", "App & data settings")) { _, _ ->
+                try {
+                    startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + item.pkg)
+                    ))
+                } catch (_: Exception) { }
+            }
+        val launch = packageManager.getLaunchIntentForPackage(item.pkg)
+        if (launch != null) {
+            builder.setNeutralButton(LanguageCalendar.text(this, "باز کردن برنامه", "Open app")) { _, _ ->
+                try { startActivity(launch) } catch (_: Exception) { }
+            }
+        }
+        builder.show()
     }
 
     private fun trafficInfo(label: String, bytes: Long): LinearLayout =

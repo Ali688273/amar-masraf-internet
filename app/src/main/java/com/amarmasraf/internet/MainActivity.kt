@@ -18,6 +18,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.TrafficStats
 import android.os.Build
 import android.os.Bundle
@@ -51,11 +53,17 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var downloadSpeedTv: TextView
     private lateinit var uploadSpeedTv: TextView
+    private var peakSpeedTv: TextView? = null
+    private var sessionTrafficTv: TextView? = null
+    private var peakDownloadMbps = 0.0
+    private var peakUploadMbps = 0.0
+    private var sessionStartRx = -1L
+    private var sessionStartTx = -1L
     private lateinit var contentLayout: LinearLayout
     private lateinit var bannerContainer: FrameLayout
 
     private var currentTab = 0 // 0: Mobile, 1: WiFi
-    private var currentPeriod = 0 // 0: Today, 1: Week, 2: Month
+    private var currentPeriod = 0 // 0: Today, 1: Week, 2: Month, 3: Last 30 days, 4: Billing cycle
 
     private var lastRx: Long = 0
     private var lastTx: Long = 0
@@ -150,6 +158,7 @@ class MainActivity : AppCompatActivity() {
         titleLayout.addView(subTitleTv)
         headerLayout.addView(titleLayout)
         mainLayout.addView(headerLayout)
+        mainLayout.addView(createConnectionChip())
 
         if (!checkUsageStatsPermission()) {
             val permissionNotice = TextView(this).apply {
@@ -298,6 +307,19 @@ class MainActivity : AppCompatActivity() {
             refreshUI()
         })
         contentLayout.addView(periodLayout)
+        val periodLayout2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 25)
+        }
+        periodLayout2.addView(createChipButton(LanguageCalendar.text(this, "۳۰ روز اخیر", "Last 30 days"), currentPeriod == 3) {
+            currentPeriod = 3
+            refreshUI()
+        })
+        periodLayout2.addView(createChipButton(LanguageCalendar.text(this, "چرخه بسته", "Billing cycle"), currentPeriod == 4) {
+            currentPeriod = 4
+            refreshUI()
+        })
+        contentLayout.addView(periodLayout2)
 
         val statsManager = getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
         val netType = if (currentTab == 0) ConnectivityManager.TYPE_MOBILE else ConnectivityManager.TYPE_WIFI
@@ -305,11 +327,18 @@ class MainActivity : AppCompatActivity() {
 
         // Total Usage Card
         val totalBytes = queryNetworkTotal(statsManager, netType, start, end)
+        val rxBytes = queryNetworkDirection(statsManager, netType, start, end, true)
+        val txBytes = queryNetworkDirection(statsManager, netType, start, end, false)
+        val appList = queryAppUsageList(statsManager, netType, start, end)
         contentLayout.addView(createTotalUsageCard(totalBytes))
+        // Package status + forecast + daily budget (was built but never shown)
+        contentLayout.addView(createPackageOverviewCard())
+        contentLayout.addView(createInsightsCard(totalBytes, rxBytes, txBytes, appList, start, end))
         contentLayout.addView(createComparisonCard(statsManager, netType))
+        contentLayout.addView(createShareReportCard(totalBytes, rxBytes, txBytes, appList))
         contentLayout.addView(createSettingsCard())
-        contentLayout.addView(createTrafficBreakdownCard(statsManager, netType, start, end))
-        if (currentPeriod != 0) contentLayout.addView(createDailyHistoryCard(statsManager, netType, currentPeriod))
+        contentLayout.addView(createTrafficBreakdownCard(rxBytes, txBytes))
+        if (currentPeriod == 1 || currentPeriod == 2) contentLayout.addView(createDailyHistoryCard(statsManager, netType, currentPeriod))
 
         val refreshButton = Button(this).apply {
             text = LanguageCalendar.text(this@MainActivity, "↻ بروزرسانی آمار", "↻ Refresh usage")
@@ -339,8 +368,7 @@ class MainActivity : AppCompatActivity() {
         }
         contentLayout.addView(listTitle)
 
-        // Apps Usage List
-        val appList = queryAppUsageList(statsManager, netType, start, end)
+        // Apps Usage List (already queried above, reused for insights/share)
         if (appList.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = LanguageCalendar.text(this@MainActivity, "داده‌ای برای این بازه زمانی یافت نشد.", "No data found for this time range.")
@@ -351,9 +379,10 @@ class MainActivity : AppCompatActivity() {
             contentLayout.addView(emptyTv)
         } else {
             for (app in appList) {
-                contentLayout.addView(createAppItemRow(app))
+                contentLayout.addView(createAppItemRow(app, totalBytes))
             }
         }
+        animateContentEntrance()
     }
 
 
@@ -558,9 +587,20 @@ class MainActivity : AppCompatActivity() {
 
         speedsLayout.addView(dlBox)
         speedsLayout.addView(ulBox)
+        peakSpeedTv = TextView(this).apply {
+            text = LanguageCalendar.text(this@MainActivity, "🏆 بیشترین سرعت این نشست: دانلود 0.00 • آپلود 0.00 Mbps", "🏆 Session peak: download 0.00 • upload 0.00 Mbps")
+            textSize = 11f; setTextColor(ThemeManager.color(this@MainActivity, "accent")); typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 12, 0, 0)
+        }
+        sessionTrafficTv = TextView(this).apply {
+            text = LanguageCalendar.text(this@MainActivity, "ترافیک از زمان باز شدن برنامه: —", "Traffic since opening the app: —")
+            textSize = 11f; setTextColor(ThemeManager.color(this@MainActivity, "muted")); setPadding(0, 4, 0, 0)
+        }
         layout.addView(title)
         layout.addView(TextView(this).apply { text = LanguageCalendar.text(this@MainActivity, "برآورد بر اساس ترافیک دستگاه؛ آزمون مستقل سرعت اینترنت نیست", "Based on device traffic; this is not an independent speed test."); textSize = 10f; setTextColor(ThemeManager.color(this@MainActivity, "muted")); setPadding(0, 0, 0, 10) })
         layout.addView(speedsLayout)
+        peakSpeedTv?.let { layout.addView(it) }
+        sessionTrafficTv?.let { layout.addView(it) }
         card.addView(layout)
         return card
     }
@@ -637,7 +677,7 @@ class MainActivity : AppCompatActivity() {
         return card
     }
 
-    private fun createTrafficBreakdownCard(statsManager: NetworkStatsManager, netType: Int, start: Long, end: Long): CardView {
+    private fun createTrafficBreakdownCard(rx: Long, tx: Long): CardView {
         val card = CardView(this).apply {
             radius = 20f
             cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
@@ -651,10 +691,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(20, 20, 20, 20)
         }
-        val rx = queryNetworkDirection(statsManager, netType, start, end, true)
-        val tx = queryNetworkDirection(statsManager, netType, start, end, false)
-        layout.addView(makeTrafficBox("دانلود", formatBytes(rx), "download"))
-        layout.addView(makeTrafficBox("آپلود", formatBytes(tx), "upload"))
+        layout.addView(makeTrafficBox(LanguageCalendar.text(this, "دانلود", "Download"), formatBytes(rx), "download"))
+        layout.addView(makeTrafficBox(LanguageCalendar.text(this, "آپلود", "Upload"), formatBytes(tx), "upload"))
         card.addView(layout)
         return card
     }
@@ -892,7 +930,7 @@ class MainActivity : AppCompatActivity() {
         alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_HOUR, pending)
     }
 
-    private fun createAppItemRow(app: AppInfo): CardView {
+    private fun createAppItemRow(app: AppInfo, totalBytes: Long = 0L): CardView {
         val card = CardView(this).apply {
             radius = 16f
             cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
@@ -940,10 +978,193 @@ class MainActivity : AppCompatActivity() {
         val usageLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; addView(usageView); addView(detailView) }
 
         layout.addView(iconView)
-        layout.addView(nameView)
+        val nameColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        nameView.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        nameColumn.addView(nameView)
+        val sharePercent = if (totalBytes > 0L) (app.bytes.toDouble() * 100.0 / totalBytes) else 0.0
+        nameColumn.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = (sharePercent * 10).toInt().coerceIn(0, 1000)
+            progressTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "accent"))
+            progressBackgroundTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "background"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Design3D.dp(this@MainActivity, 8)).apply { setMargins(16, 6, 16, 2) }
+        })
+        nameColumn.addView(TextView(this).apply {
+            text = LanguageCalendar.text(this@MainActivity,
+                String.format(Locale.US, "%.1f٪ از مصرف این بازه • برای جزئیات بزنید", sharePercent),
+                String.format(Locale.US, "%.1f%% of this period • tap for details", sharePercent))
+            textSize = 9f; setTextColor(ThemeManager.color(this@MainActivity, "muted")); setPadding(16, 0, 16, 0)
+        })
+        layout.addView(nameColumn)
         layout.addView(usageLayout)
         card.addView(layout)
+        card.setOnClickListener { showAppDetail(app, sharePercent) }
         return card
+    }
+
+    private fun showAppDetail(app: AppInfo, sharePercent: Double) {
+        val message = LanguageCalendar.text(this,
+            "مجموع: ${formatBytes(app.bytes)} (${String.format(Locale.US, "%.1f", sharePercent)}٪ از این بازه)\nدانلود: ${formatBytes(app.rxBytes)}\nآپلود: ${formatBytes(app.txBytes)}\n${app.pkg}",
+            "Total: ${formatBytes(app.bytes)} (${String.format(Locale.US, "%.1f", sharePercent)}% of this period)\nDownload: ${formatBytes(app.rxBytes)}\nUpload: ${formatBytes(app.txBytes)}\n${app.pkg}")
+        val builder = AlertDialog.Builder(this)
+            .setTitle(app.name)
+            .setMessage(message)
+            .setNegativeButton(LanguageCalendar.text(this, "بستن", "Close"), null)
+        if (app.pkg.isNotEmpty()) {
+            builder.setPositiveButton(LanguageCalendar.text(this, "تنظیمات برنامه و داده", "App & data settings")) { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, LanguageCalendar.text(this, "تنظیمات این برنامه باز نشد", "Could not open this app's settings"), Toast.LENGTH_SHORT).show()
+                }
+            }
+            val launch = packageManager.getLaunchIntentForPackage(app.pkg)
+            if (launch != null) {
+                builder.setNeutralButton(LanguageCalendar.text(this, "باز کردن برنامه", "Open app")) { _, _ ->
+                    try { startActivity(launch) } catch (_: Exception) { }
+                }
+            }
+        }
+        builder.show()
+    }
+
+    private fun createConnectionChip(): TextView {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = try { cm.getNetworkCapabilities(cm.activeNetwork) } catch (_: Exception) { null }
+        val typeFa = when {
+            caps == null -> "بدون اتصال فعال"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "وای‌فای"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "سیم‌کارت"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "اترنت"
+            else -> "اتصال دیگر"
+        }
+        val typeEn = when {
+            caps == null -> "No active connection"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Other connection"
+        }
+        val metered = try { cm.isActiveNetworkMetered } catch (_: Exception) { false }
+        val today = LanguageCalendar.date(this, System.currentTimeMillis())
+        return TextView(this).apply {
+            text = LanguageCalendar.text(this@MainActivity,
+                "📡 اتصال فعلی: $typeFa" + (if (metered) " • مصرف محدود (Metered)" else "") + "   •   📅 $today",
+                "📡 Current connection: $typeEn" + (if (metered) " • Metered" else "") + "   •   📅 $today")
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ThemeManager.color(this@MainActivity, "text"))
+            background = Design3D.glass(this@MainActivity, 16)
+            elevation = Design3D.dp(this@MainActivity, 6).toFloat()
+            setPadding(18, 12, 18, 12)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, Design3D.dp(this@MainActivity, 16))
+            }
+        }
+    }
+
+    private fun periodLabelFa(): String = when (currentPeriod) {
+        0 -> "امروز"; 1 -> "این هفته"; 2 -> "این ماه"; 3 -> "۳۰ روز اخیر"; else -> "چرخه بسته"
+    }
+
+    private fun periodLabelEn(): String = when (currentPeriod) {
+        0 -> "Today"; 1 -> "This week"; 2 -> "This month"; 3 -> "Last 30 days"; else -> "Billing cycle"
+    }
+
+    private fun createInsightsCard(total: Long, rx: Long, tx: Long, apps: List<AppInfo>, start: Long, end: Long): CardView {
+        val days = ((end - start).coerceAtLeast(1L) / 86_400_000.0).coerceAtLeast(0.04)
+        val dailyAvg = (total / days).toLong()
+        val projected30 = (dailyAvg * 30.0).toLong()
+        val downloadShare = if (total > 0L) rx.toDouble() * 100.0 / total else 0.0
+        val top = apps.firstOrNull()
+        val topShare = if (top != null && total > 0L) top.bytes.toDouble() * 100.0 / total else 0.0
+        val top3Share = if (total > 0L) apps.take(3).sumOf { it.bytes }.toDouble() * 100.0 / total else 0.0
+        val linesFa = mutableListOf<String>()
+        val linesEn = mutableListOf<String>()
+        if (top != null) {
+            linesFa.add("👑 پرمصرف‌ترین برنامه: ${top.name} • ${formatBytes(top.bytes)} (${String.format(Locale.US, "%.1f", topShare)}٪)")
+            linesEn.add("👑 Top app: ${top.name} • ${formatBytes(top.bytes)} (${String.format(Locale.US, "%.1f", topShare)}%)")
+            linesFa.add("🥇 سه برنامه اول با هم ${String.format(Locale.US, "%.1f", top3Share)}٪ مصرف این بازه‌اند")
+            linesEn.add("🥇 Top 3 apps together are ${String.format(Locale.US, "%.1f", top3Share)}% of this period")
+        }
+        linesFa.add("📅 میانگین روزانه این بازه: ${formatBytes(dailyAvg)}")
+        linesEn.add("📅 Daily average for this period: ${formatBytes(dailyAvg)}")
+        linesFa.add("🔮 پیش‌بینی ۳۰ روز با همین روند: حدود ${formatBytes(projected30)}")
+        linesEn.add("🔮 30-day projection at this rate: about ${formatBytes(projected30)}")
+        linesFa.add("⬇️ سهم دانلود ${String.format(Locale.US, "%.0f", downloadShare)}٪ • ⬆️ سهم آپلود ${String.format(Locale.US, "%.0f", 100.0 - downloadShare)}٪")
+        linesEn.add("⬇️ Download share ${String.format(Locale.US, "%.0f", downloadShare)}% • ⬆️ Upload share ${String.format(Locale.US, "%.0f", 100.0 - downloadShare)}%")
+        linesFa.add("📱 برنامه‌های دارای مصرف در این بازه: ${apps.size}")
+        linesEn.add("📱 Apps with usage in this period: ${apps.size}")
+        return CardView(this).apply {
+            radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
+            setCardBackgroundColor(ThemeManager.color(this@MainActivity, "cardAlt"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
+            val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 18, 20, 18) }
+            box.addView(TextView(context).apply {
+                text = LanguageCalendar.text(this@MainActivity, "💡 بینش هوشمند مصرف", "💡 Smart usage insights")
+                textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ThemeManager.color(this@MainActivity, "text")); setPadding(0, 0, 0, 8)
+            })
+            val lines = if (LanguageCalendar.isEnglish(this@MainActivity)) linesEn else linesFa
+            for (line in lines) {
+                box.addView(TextView(context).apply {
+                    text = line; textSize = 12f
+                    setTextColor(ThemeManager.color(this@MainActivity, "text")); setPadding(0, 3, 0, 3)
+                })
+            }
+            addView(box)
+        }
+    }
+
+    private fun createShareReportCard(total: Long, rx: Long, tx: Long, apps: List<AppInfo>): CardView {
+        return CardView(this).apply {
+            radius = 20f
+            cardElevation = Design3D.dp(this@MainActivity, 10).toFloat()
+            maxCardElevation = Design3D.dp(this@MainActivity, 14).toFloat()
+            setCardBackgroundColor(ThemeManager.color(this@MainActivity, "primary"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
+            setOnClickListener { shareUsageReport(total, rx, tx, apps) }
+            addView(TextView(context).apply {
+                text = LanguageCalendar.text(this@MainActivity, "📤 اشتراک‌گذاری گزارش مصرف این بازه", "📤 Share this period's usage report")
+                textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER; setPadding(18, 18, 18, 18)
+            })
+        }
+    }
+
+    private fun shareUsageReport(total: Long, rx: Long, tx: Long, apps: List<AppInfo>) {
+        val networkFa = if (currentTab == 0) "سیم‌کارت" else "وای‌فای"
+        val networkEn = if (currentTab == 0) "Mobile" else "Wi-Fi"
+        val topFa = apps.take(5).mapIndexed { i, a -> "${i + 1}. ${a.name}: ${formatBytes(a.bytes)}" }.joinToString("\n")
+        val report = LanguageCalendar.text(this,
+            "📶 آمار مصرف اینترنت (${periodLabelFa()} • $networkFa)\nمجموع: ${formatBytes(total)}\nدانلود: ${formatBytes(rx)} • آپلود: ${formatBytes(tx)}" +
+                (if (topFa.isNotEmpty()) "\n\nپرمصرف‌ترین برنامه‌ها:\n$topFa" else ""),
+            "📶 Internet usage (${periodLabelEn()} • $networkEn)\nTotal: ${formatBytes(total)}\nDownload: ${formatBytes(rx)} • Upload: ${formatBytes(tx)}" +
+                (if (topFa.isNotEmpty()) "\n\nTop apps:\n$topFa" else ""))
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, LanguageCalendar.text(this@MainActivity, "آمار مصرف اینترنت", "Internet usage stats"))
+                putExtra(Intent.EXTRA_TEXT, report)
+            }
+            startActivity(Intent.createChooser(send, LanguageCalendar.text(this, "اشتراک‌گذاری گزارش", "Share report")))
+        } catch (_: Exception) {
+            Toast.makeText(this, LanguageCalendar.text(this, "برنامه‌ای برای اشتراک‌گذاری پیدا نشد", "No app found for sharing"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun animateContentEntrance() {
+        // Smooth staggered entrance for the first cards only (keeps long app lists fast).
+        for (i in 0 until minOf(contentLayout.childCount, 10)) {
+            val child = contentLayout.getChildAt(i)
+            child.alpha = 0f
+            child.translationY = Design3D.dp(this, 18).toFloat()
+            child.animate().alpha(1f).translationY(0f).setDuration(320L).setStartDelay(i * 45L).start()
+        }
     }
 
     private fun createTabButton(title: String, isSelected: Boolean, onClick: () -> Unit): CardView {
@@ -1017,6 +1238,17 @@ class MainActivity : AppCompatActivity() {
                 cal.set(Calendar.SECOND, 0)
                 cal.set(Calendar.MILLISECOND, 0)
             }
+            3 -> { // Last 30 days including today
+                cal.add(Calendar.DAY_OF_YEAR, -29)
+                cal.set(Calendar.HOUR_OF_DAY, 0)
+                cal.set(Calendar.MINUTE, 0)
+                cal.set(Calendar.SECOND, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+            }
+            4 -> { // Current billing cycle (user-configured start day)
+                val cycle = UsageFeatureUtils.billingPeriod(this)
+                return Pair(cycle.start, endTime)
+            }
         }
         return Pair(cal.timeInMillis, endTime)
     }
@@ -1068,7 +1300,7 @@ class MainActivity : AppCompatActivity() {
                 val appInfo = pm.getApplicationInfo(pkg, 0)
                 val name = pm.getApplicationLabel(appInfo).toString()
                 val icon = pm.getApplicationIcon(appInfo)
-                list.add(AppInfo(name, icon, bytes, downloads[pkg] ?: 0L, uploads[pkg] ?: 0L))
+                list.add(AppInfo(name, icon, bytes, downloads[pkg] ?: 0L, uploads[pkg] ?: 0L, pkg))
             } catch (_: Exception) {
                 // Ignore packages removed while the usage list was being built.
             }
@@ -1092,6 +1324,17 @@ class MainActivity : AppCompatActivity() {
                     val ulSpeed = ((currentTx - lastTx).coerceAtLeast(0L) * 8.0 / timeDiff) / (1024.0 * 1024.0)
                     downloadSpeedTv.text = String.format(Locale.US, "%.2f Mbps", dlSpeed)
                     uploadSpeedTv.text = String.format(Locale.US, "%.2f Mbps", ulSpeed)
+                    if (dlSpeed > peakDownloadMbps) peakDownloadMbps = dlSpeed
+                    if (ulSpeed > peakUploadMbps) peakUploadMbps = ulSpeed
+                    peakSpeedTv?.text = LanguageCalendar.text(this@MainActivity,
+                        String.format(Locale.US, "🏆 بیشترین سرعت این نشست: دانلود %.2f • آپلود %.2f Mbps", peakDownloadMbps, peakUploadMbps),
+                        String.format(Locale.US, "🏆 Session peak: download %.2f • upload %.2f Mbps", peakDownloadMbps, peakUploadMbps))
+                    if (sessionStartRx < 0L) { sessionStartRx = currentRx; sessionStartTx = currentTx }
+                    val sessionRx = (currentRx - sessionStartRx).coerceAtLeast(0L)
+                    val sessionTx = (currentTx - sessionStartTx).coerceAtLeast(0L)
+                    sessionTrafficTv?.text = LanguageCalendar.text(this@MainActivity,
+                        "ترافیک از زمان باز شدن برنامه: ↓ ${formatBytes(sessionRx)} • ↑ ${formatBytes(sessionTx)}",
+                        "Traffic since opening the app: ↓ ${formatBytes(sessionRx)} • ↑ ${formatBytes(sessionTx)}")
                 }
                 lastRx = currentRx
                 lastTx = currentTx
@@ -1129,6 +1372,7 @@ class MainActivity : AppCompatActivity() {
         val icon: Drawable?,
         val bytes: Long,
         val rxBytes: Long,
-        val txBytes: Long
+        val txBytes: Long,
+        val pkg: String = ""
     )
 }
