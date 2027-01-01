@@ -66,6 +66,31 @@ object Design3D {
         setStroke(dp(context, 2), Color.argb(120, 255, 255, 255))
     }
 
+    /** Varied jewel-tone pairs so list cards are colourful by default, never all one colour. */
+    private val colourfulPairs = listOf(
+        "#14B8A6" to "#134E4A", "#8B5CF6" to "#4C1D95", "#F97316" to "#7C2D12",
+        "#EC4899" to "#831843", "#3B82F6" to "#1E3A8A", "#22C55E" to "#14532D",
+        "#F59E0B" to "#78350F", "#6366F1" to "#312E81", "#06B6D4" to "#164E63",
+        "#F43F5E" to "#881337"
+    )
+
+    fun colourfulAccent(index: Int): Int =
+        Color.parseColor(colourfulPairs[((index % colourfulPairs.size) + colourfulPairs.size) % colourfulPairs.size].first)
+
+    /** 3D colourful card face; each row index gets its own colour family. */
+    fun colourful(context: Context, index: Int, radiusDp: Int = 24): GradientDrawable {
+        val pair = colourfulPairs[((index % colourfulPairs.size) + colourfulPairs.size) % colourfulPairs.size]
+        val light = Color.parseColor(pair.first)
+        val deep = Color.parseColor(pair.second)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(blend(light, Color.WHITE, 0.38f), light, deep, blend(deep, Color.BLACK, 0.38f))
+        ).apply {
+            cornerRadius = dp(context, radiusDp).toFloat()
+            setStroke(dp(context, 2), Color.argb(160, 255, 255, 255))
+        }
+    }
+
     /** Glossy pill/badge face for ranks, percentages and usage values. */
     fun pill(context: Context, radiusDp: Int = 999): GradientDrawable = accentGradient(context, radiusDp)
 

@@ -109,19 +109,19 @@ class AppUsageActivity : AppCompatActivity() {
         root.addView(makeFilterSection(
             LanguageCalendar.text(this, "🌐 نوع شبکه", "🌐 Network"),
             listOf(LanguageCalendar.text(this, "📶 سیم‌کارت", "📶 Mobile"), LanguageCalendar.text(this, "📡 وای‌فای", "📡 Wi-Fi"), LanguageCalendar.text(this, "🌐 همه شبکه‌ها", "🌐 All")),
-            networkMode, 3
+            networkMode, 3, 4
         ) { networkMode = it; build() })
 
         root.addView(makeFilterSection(
             LanguageCalendar.text(this, "🗓 بازه زمانی", "🗓 Time period"),
             listOf(LanguageCalendar.text(this, "چرخه قبض", "Billing cycle"), LanguageCalendar.text(this, "امروز", "Today"), LanguageCalendar.text(this, "این هفته", "This week"), LanguageCalendar.text(this, "این ماه", "This month")),
-            periodMode, 2
+            periodMode, 2, 1
         ) { periodMode = it; build() })
 
         root.addView(makeFilterSection(
             LanguageCalendar.text(this, "↕ مرتب‌سازی برنامه‌ها", "↕ Sort apps"),
             listOf(LanguageCalendar.text(this, "بیشترین مصرف", "Most used"), LanguageCalendar.text(this, "بر اساس نام", "By name"), LanguageCalendar.text(this, "کمترین مصرف", "Least used")),
-            sort, 3
+            sort, 3, 2
         ) { sort = it; build() })
 
         root.addView(TextView(this).apply {
@@ -152,13 +152,13 @@ class AppUsageActivity : AppCompatActivity() {
         })
     }
 
-    private fun makeFilterSection(title: String, options: List<String>, selected: Int, columns: Int, onSelect: (Int) -> Unit): CardView {
+    private fun makeFilterSection(title: String, options: List<String>, selected: Int, columns: Int, colourIndex: Int = 0, onSelect: (Int) -> Unit): CardView {
         val card = CardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = dp(14).toFloat()
             maxCardElevation = dp(22).toFloat()
             useCompatPadding = true
-            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
+            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.colourful(context, colourIndex, 24)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
         val inner = LinearLayout(this).apply {
@@ -169,7 +169,7 @@ class AppUsageActivity : AppCompatActivity() {
             text = title
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ThemeManager.color(this@AppUsageActivity, "text"))
+            setTextColor(Color.WHITE)
             setPadding(dp(2), 0, dp(2), dp(8))
         })
         var row: LinearLayout? = null
@@ -190,8 +190,8 @@ class AppUsageActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 setPadding(dp(5), dp(11), dp(5), dp(11))
-                setTextColor(if (chosen) Color.WHITE else ThemeManager.color(this@AppUsageActivity, "text"))
-                background = if (chosen) Design3D.accentGradient(this@AppUsageActivity, 14) else Design3D.glass(this@AppUsageActivity, 14)
+                setTextColor(Color.WHITE)
+                background = if (chosen) Design3D.accentGradient(this@AppUsageActivity, 14) else roundedBackground(Color.argb(55, 255, 255, 255), Color.argb(140, 255, 255, 255), 14, 1)
                 elevation = if (chosen) dp(8).toFloat() else dp(4).toFloat()
                 isClickable = true
                 isFocusable = true
@@ -304,7 +304,7 @@ class AppUsageActivity : AppCompatActivity() {
                 else LanguageCalendar.text(this@AppUsageActivity, "نتیجه‌ای برای «$query» پیدا نشد.", "No results found for “$query”.")
                 textSize = 14f
                 gravity = Gravity.CENTER
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
+                setTextColor(Color.argb(215, 255, 255, 255))
                 setPadding(dp(20), dp(35), dp(20), dp(35))
             })
             return
@@ -316,8 +316,8 @@ class AppUsageActivity : AppCompatActivity() {
                 cardElevation = dp(14).toFloat()
                 maxCardElevation = dp(22).toFloat()
                 useCompatPadding = true
-                setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.colourful(context, index, 24)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
             }
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -337,13 +337,13 @@ class AppUsageActivity : AppCompatActivity() {
                 text = item.name
                 textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "text"))
+                setTextColor(Color.WHITE)
                 maxLines = 2
             }, LinearLayout.LayoutParams(0, -2, 1f))
             titleRow.addView(TextView(this).apply {
                 text = "#${index + 1}"
                 textSize = 11f
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
+                setTextColor(Color.argb(215, 255, 255, 255))
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 background = Design3D.pill(this@AppUsageActivity)
                 setTextColor(Color.WHITE)
@@ -353,31 +353,31 @@ class AppUsageActivity : AppCompatActivity() {
             content.addView(TextView(this).apply {
                 text = item.pkg
                 textSize = 11f
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
+                setTextColor(Color.argb(215, 255, 255, 255))
                 setPadding(0, dp(3), 0, dp(10))
             })
             content.addView(View(this).apply {
-                setBackgroundColor(withAlpha(ThemeManager.color(this@AppUsageActivity, "muted"), 0.35f))
+                setBackgroundColor(Color.argb(90, 255, 255, 255))
             }, LinearLayout.LayoutParams(-1, dp(1)))
             content.addView(TextView(this).apply {
                 text = LanguageCalendar.text(this, "مجموع مصرف اینترنت", "Total data used")
                 textSize = 12f
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
+                setTextColor(Color.argb(215, 255, 255, 255))
                 setPadding(0, dp(9), 0, dp(2))
             })
             content.addView(TextView(this).apply {
                 text = UsageFeatureUtils.formatBytes(item.bytes)
                 textSize = 21f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "primary"))
+                setTextColor(Color.WHITE)
                 setPadding(0, 0, 0, dp(8))
             })
             val shareOfMax = if ((all.maxOfOrNull { it.bytes } ?: 0L) > 0L) (item.bytes.toDouble() / (all.maxOfOrNull { it.bytes } ?: 1L)) else 0.0
             content.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000
                 progress = (shareOfMax * 1000).toInt().coerceIn(0, 1000)
-                progressTintList = android.content.res.ColorStateList.valueOf(ThemeManager.color(this@AppUsageActivity, "accent"))
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(ThemeManager.color(this@AppUsageActivity, "background"))
+                progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(70, 255, 255, 255))
                 elevation = dp(3).toFloat()
             }, LinearLayout.LayoutParams(-1, dp(11)).apply { bottomMargin = dp(4) })
             val traffic = LinearLayout(this).apply {
@@ -386,14 +386,14 @@ class AppUsageActivity : AppCompatActivity() {
             }
             traffic.addView(trafficInfo(LanguageCalendar.text(this, "↓ دانلود", "↓ Download"), item.rx), LinearLayout.LayoutParams(0, -2, 1f))
             traffic.addView(View(this).apply {
-                setBackgroundColor(withAlpha(ThemeManager.color(this@AppUsageActivity, "muted"), 0.35f))
+                setBackgroundColor(Color.argb(90, 255, 255, 255))
             }, LinearLayout.LayoutParams(dp(1), dp(39)))
             traffic.addView(trafficInfo(LanguageCalendar.text(this, "↑ آپلود", "↑ Upload"), item.tx), LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(traffic)
             content.addView(TextView(this).apply {
                 text = LanguageCalendar.text(this@AppUsageActivity, "برای جزئیات و تنظیمات داده برنامه بزنید ›", "Tap for details and app data settings ›")
                 textSize = 10f
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "accent"))
+                setTextColor(Color.argb(235, 255, 255, 255))
                 setPadding(0, dp(9), 0, 0)
             })
             card.addView(content)
@@ -434,14 +434,14 @@ class AppUsageActivity : AppCompatActivity() {
             addView(TextView(this@AppUsageActivity).apply {
                 text = label
                 textSize = 11f
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "muted"))
+                setTextColor(Color.argb(215, 255, 255, 255))
                 gravity = Gravity.CENTER
             })
             addView(TextView(this@AppUsageActivity).apply {
                 text = UsageFeatureUtils.formatBytes(bytes)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ThemeManager.color(this@AppUsageActivity, "text"))
+                setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 setPadding(0, dp(3), 0, 0)
             })

@@ -377,8 +377,8 @@ class MainActivity : AppCompatActivity() {
             }
             contentLayout.addView(emptyTv)
         } else {
-            for (app in appList) {
-                contentLayout.addView(createAppItemRow(app, totalBytes))
+            for ((index, app) in appList.withIndex()) {
+                contentLayout.addView(createAppItemRow(app, totalBytes, index))
             }
         }
         animateContentEntrance()
@@ -828,12 +828,12 @@ class MainActivity : AppCompatActivity() {
         alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_HOUR, pending)
     }
 
-    private fun createAppItemRow(app: AppInfo, totalBytes: Long = 0L): CardView {
+    private fun createAppItemRow(app: AppInfo, totalBytes: Long = 0L, index: Int = 0): CardView {
         val card = CardView(this).apply {
             radius = Design3D.dp(context, 24).toFloat()
             cardElevation = Design3D.dp(this@MainActivity, 16).toFloat()
             maxCardElevation = Design3D.dp(this@MainActivity, 24).toFloat()
-            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
+            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.colourful(context, index, 24)
             val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, 0, 12)
             layoutParams = params
@@ -856,7 +856,7 @@ class MainActivity : AppCompatActivity() {
         val nameView = TextView(this).apply {
             text = app.name
             textSize = 14f
-            setTextColor(ThemeManager.color(this@MainActivity, "text"))
+            setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(16, 0, 16, 0)
@@ -866,14 +866,14 @@ class MainActivity : AppCompatActivity() {
         val usageView = TextView(this).apply {
             text = formatBytes(app.bytes)
             textSize = 12f
-            setTextColor(ThemeManager.color(this@MainActivity, "accent"))
+            setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
         }
         val detailView = TextView(this).apply {
             text = "↓ ${formatBytes(app.rxBytes)}   ↑ ${formatBytes(app.txBytes)}"
             textSize = 9f
-            setTextColor(ThemeManager.color(this@MainActivity, "muted"))
+            setTextColor(Color.argb(215, 255, 255, 255))
             gravity = Gravity.END
         }
         val usageLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; addView(usageView); addView(detailView) }
@@ -889,8 +889,8 @@ class MainActivity : AppCompatActivity() {
         nameColumn.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progress = (sharePercent * 10).toInt().coerceIn(0, 1000)
-            progressTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "accent"))
-            progressBackgroundTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "background"))
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.argb(70, 255, 255, 255))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Design3D.dp(this@MainActivity, 11)).apply { setMargins(16, 8, 16, 3) }
             elevation = Design3D.dp(this@MainActivity, 3).toFloat()
         })
@@ -898,7 +898,7 @@ class MainActivity : AppCompatActivity() {
             text = LanguageCalendar.text(this@MainActivity,
                 String.format(Locale.US, "%.1f٪ از مصرف این بازه • برای جزئیات بزنید", sharePercent),
                 String.format(Locale.US, "%.1f%% of this period • tap for details", sharePercent))
-            textSize = 9f; setTextColor(ThemeManager.color(this@MainActivity, "muted")); setPadding(16, 0, 16, 0)
+            textSize = 9f; setTextColor(Color.argb(215, 255, 255, 255)); setPadding(16, 0, 16, 0)
         })
         layout.addView(nameColumn)
         layout.addView(usageLayout)
