@@ -656,54 +656,73 @@ class MainActivity : AppCompatActivity() {
             radius = Design3D.dp(context, 24).toFloat()
             cardElevation = Design3D.dp(this@MainActivity, 16).toFloat()
             maxCardElevation = Design3D.dp(this@MainActivity, 24).toFloat()
-            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24)
+            setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.colourful(context, 5, 24)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, 20)
             }
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 20, 20, 20)
+            setPadding(20, 18, 20, 18)
         }
-        layout.addView(TextView(this).apply {
-            text = if (period == 1) "گزارش روزانه ۷ روز اخیر" else "مصرف روزانه در ماه جاری"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ThemeManager.color(this@MainActivity, "text"))
-            setPadding(0, 0, 0, 12)
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+        val chevron = TextView(this).apply {
+            text = LanguageCalendar.text(this@MainActivity, "⌄ باز کن", "⌄ Open")
+            textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            setPadding(28, 14, 28, 14); background = Design3D.pill(this@MainActivity)
+            elevation = Design3D.dp(this@MainActivity, 5).toFloat()
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            isClickable = true; isFocusable = true
+            setOnClickListener {
+                val opening = body.visibility != android.view.View.VISIBLE
+                body.visibility = if (opening) android.view.View.VISIBLE else android.view.View.GONE
+                chevron.text = if (opening) LanguageCalendar.text(this@MainActivity, "⌃ ببند", "⌃ Close") else LanguageCalendar.text(this@MainActivity, "⌄ باز کن", "⌄ Open")
+                if (opening) { body.alpha = 0f; body.translationY = Design3D.dp(this@MainActivity, 14).toFloat(); body.animate().alpha(1f).translationY(0f).setDuration(300).start() }
+            }
+        }
+        header.addView(TextView(this).apply {
+            text = if (period == 1) "📈 گزارش روزانه ۷ روز اخیر" else "📈 مصرف روزانه در ماه جاری"
+            textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        header.addView(chevron)
+        layout.addView(header)
+        val chart = SmoothChartView(this).apply {
+            lineColor = Color.WHITE; formatValue = { formatBytes(it) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Design3D.dp(this@MainActivity, 190))
+        }
+        body.addView(chart)
         val days = if (period == 1) 7 else Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
         val pendingRows = mutableListOf<Triple<TextView, ProgressBar, Pair<Long, Long>>>()
         for (day in days downTo 1) {
             val (s, e) = if (period == 2) dayOfMonthRange(day) else dayRange(day)
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 5, 0, 5)
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 5, 0, 5)
             }
             row.addView(TextView(this).apply {
                 text = if (period == 2) "روز $day" else if (day == 1) "امروز" else "${day - 1} روز پیش"
-                textSize = 11f
-                setTextColor(ThemeManager.color(this@MainActivity, "soft"))
-                layoutParams = LinearLayout.LayoutParams(75, LinearLayout.LayoutParams.WRAP_CONTENT)
+                textSize = 11f; setTextColor(Color.argb(225, 255, 255, 255))
+                layoutParams = LinearLayout.LayoutParams(Design3D.dp(this@MainActivity, 64), LinearLayout.LayoutParams.WRAP_CONTENT)
             })
             val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000; progress = 0
-                progressTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "accent"))
-                progressBackgroundTintList = ColorStateList.valueOf(ThemeManager.color(this@MainActivity, "background"))
-                layoutParams = LinearLayout.LayoutParams(0, Design3D.dp(this@MainActivity, 14), 1f).apply { setMargins(8, 0, 8, 0) }
+                progressTintList = ColorStateList.valueOf(Color.WHITE)
+                progressBackgroundTintList = ColorStateList.valueOf(Color.argb(70, 255, 255, 255))
+                layoutParams = LinearLayout.LayoutParams(0, Design3D.dp(this@MainActivity, 10), 1f).apply { setMargins(8, 0, 8, 0) }
                 elevation = Design3D.dp(this@MainActivity, 3).toFloat()
             }
             row.addView(bar)
             val valueView = TextView(this).apply {
                 text = LanguageCalendar.text(this@MainActivity, "در حال محاسبه…", "Calculating…")
-                textSize = 10f
-                setTextColor(ThemeManager.color(this@MainActivity, "muted"))
+                textSize = 10f; setTextColor(Color.argb(225, 255, 255, 255))
             }
             row.addView(valueView)
             pendingRows.add(Triple(valueView, bar, Pair(s, e)))
-            layout.addView(row)
+            body.addView(row)
         }
+        layout.addView(body)
         card.addView(layout)
         lifecycleScope.launch {
             val values = withContext(Dispatchers.IO) {
@@ -712,6 +731,7 @@ class MainActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@launch
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
             pendingRows.forEachIndexed { index, item -> item.first.text = formatBytes(values[index]); item.second.progress = ((values[index].toDouble() / maxValue) * 1000).toInt().coerceIn(0, 1000) }
+            chart.values = values.reversed()
         }
         return card
     }

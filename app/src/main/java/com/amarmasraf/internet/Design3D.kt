@@ -171,3 +171,111 @@ class UsageRingView(context: Context) : View(context) {
         canvas.drawText(pct, width / 2f, height / 2f - Design3D.dp(context, 34), subPaint)
     }
 }
+
+/**
+ * Beautiful smooth curved line chart (Catmull-Rom spline, never straight segments)
+ * with gradient area fill, glow, grid and peak/end dots.
+ */
+class SmoothChartView(context: Context) : View(context) {
+    var values: List<Long> = emptyList()
+        set(value) { field = value; invalidate() }
+    var lineColor: Int = Color.WHITE
+        set(value) { field = value; invalidate() }
+    var formatValue: (Long) -> String = { it.toString() }
+
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Design3D.bold }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(Design3D.dp(context, 240))
+        setMeasuredDimension(width, Design3D.dp(context, 190))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (values.isEmpty()) return
+        val padL = Design3D.dp(context, 10).toFloat()
+        val padR = Design3D.dp(context, 10).toFloat()
+        val padT = Design3D.dp(context, 26).toFloat()
+        val padB = Design3D.dp(context, 18).toFloat()
+        val w = width - padL - padR
+        val h = height - padT - padB
+        val maxValue = (values.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
+        // soft grid
+        gridPaint.color = Color.argb(55, 255, 255, 255)
+        for (i in 0..3) {
+            val y = padT + h * i / 3f
+            canvas.drawLine(padL, y, padL + w, y, gridPaint)
+        }
+        val points = values.mapIndexed { i, v ->
+            val x = if (values.size == 1) padL + w / 2f else padL + w * i / (values.size - 1)
+            val y = padT + h * (1f - (v / maxValue).coerceIn(0f, 1f))
+            android.graphics.PointF(x, y)
+        }
+        fun smoothPath(): android.graphics.Path {
+            val path = android.graphics.Path()
+            if (points.size == 1) {
+                path.moveTo(padL, points[0].y); path.lineTo(padL + w, points[0].y); return path
+            }
+            path.moveTo(points[0].x, points[0].y)
+            for (i in 0 until points.size - 1) {
+                val p0 = points[maxOf(0, i - 1)]
+                val p1 = points[i]
+                val p2 = points[i + 1]
+                val p3 = points[minOf(points.size - 1, i + 2)]
+                val c1x = p1.x + (p2.x - p0.x) / 6f
+                val c1y = p1.y + (p2.y - p0.y) / 6f
+                val c2x = p2.x - (p3.x - p1.x) / 6f
+                val c2y = p2.y - (p3.y - p1.y) / 6f
+                path.cubicTo(c1x, c1y, c2x, c2y, p2.x, p2.y)
+            }
+            return path
+        }
+        val line = smoothPath()
+        // gradient area under the curve
+        val area = android.graphics.Path(line).apply {
+            lineTo(padL + w, padT + h); lineTo(padL, padT + h); close()
+        }
+        fillPaint.shader = LinearGradient(
+            0f, padT, 0f, padT + h,
+            intArrayOf(Color.argb(150, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor)), Color.argb(8, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor))),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(area, fillPaint)
+        // glow then crisp line
+        glowPaint.color = Color.argb(90, Color.red(lineColor), Color.green(lineColor), Color.blue(lineColor))
+        glowPaint.strokeWidth = Design3D.dp(context, 9).toFloat()
+        canvas.drawPath(line, glowPaint)
+        linePaint.color = lineColor
+        linePaint.strokeWidth = Design3D.dp(context, 3).toFloat()
+        canvas.drawPath(line, linePaint)
+        // peak + last dots with white halo
+        val peakIndex = values.indices.maxByOrNull { values[it] } ?: 0
+        for (idx in listOf(peakIndex, values.size - 1).distinct()) {
+            val pt = points[idx]
+            dotPaint.color = Color.WHITE
+            canvas.drawCircle(pt.x, pt.y, Design3D.dp(context, 6).toFloat(), dotPaint)
+            dotPaint.color = lineColor
+            canvas.drawCircle(pt.x, pt.y, Design3D.dp(context, 4).toFloat(), dotPaint)
+        }
+        // peak label
+        labelPaint.color = Color.WHITE
+        labelPaint.textSize = Design3D.dp(context, 12).toFloat()
+        labelPaint.textAlign = Paint.Align.CENTER
+        val peak = points[peakIndex]
+        canvas.drawText(
+            formatValue(values[peakIndex]),
+            peak.x.coerceIn(padL + Design3D.dp(context, 34), padL + w - Design3D.dp(context, 34)),
+            (peak.y - Design3D.dp(context, 12)).coerceAtLeast(Design3D.dp(context, 14).toFloat()),
+            labelPaint
+        )
+    }
+}

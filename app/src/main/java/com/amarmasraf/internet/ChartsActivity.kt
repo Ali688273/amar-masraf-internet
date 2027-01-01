@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
@@ -97,37 +98,54 @@ class ChartsActivity:AppCompatActivity(){
   layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)};setOnClickListener{action()}
   addView(TextView(context).apply{text=title;textSize=12f;setTextColor(if(selected) Color.WHITE else ThemeManager.color(this@ChartsActivity, "text"));gravity=Gravity.CENTER;setPadding(8,14,8,14)})
  }
- private fun createHourly(values:List<Long>):CardView{
-  val card=CardView(this).apply{radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,8,0,18)}}
-  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
-  box.addView(TextView(this).apply{text=LanguageCalendar.text(this, "⏱ مصرف ساعتی امروز", "⏱ Today's hourly usage");textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
-  val maxValue=values.maxOrNull()?.coerceAtLeast(1L)?:1L
-  values.forEachIndexed{h,v->
-   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-   row.addView(TextView(this).apply{text=String.format(Locale.US,"%02d:00",h);setTextColor(ThemeManager.color(this@ChartsActivity, "muted"));textSize=9f;layoutParams=LinearLayout.LayoutParams(48,-2)})
-   row.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply{max=1000;progress=((v.toDouble()/maxValue)*1000).toInt().coerceIn(0,1000);progressTintList=ColorStateList.valueOf(ThemeManager.color(this@ChartsActivity, "accent"));progressBackgroundTintList=ColorStateList.valueOf(ThemeManager.color(this@ChartsActivity, "background"));layoutParams=LinearLayout.LayoutParams(0,15,1f).apply{setMargins(4,3,4,3)}})
-   row.addView(TextView(this).apply{text=format(v);setTextColor(ThemeManager.color(this@ChartsActivity, "muted"));textSize=8f})
-   box.addView(row)
+
+ /** Collapsed colourful 3D card: body stays hidden until Ali taps the header. */
+ private fun collapsibleCard(title:String,subtitle:String,colourIndex:Int,body:View):CardView{
+  val card=CardView(this).apply{radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT);background=Design3D.colourful(context,colourIndex,24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,16)}}
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,16,18,16)}
+  val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;isClickable=true;isFocusable=true}
+  val titles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+  titles.addView(TextView(this).apply{text=title;textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)})
+  titles.addView(TextView(this).apply{text=subtitle;textSize=11f;setTextColor(Color.argb(220,255,255,255));setPadding(0,3,0,0)})
+  val chevron=TextView(this).apply{text=LanguageCalendar.text(this@ChartsActivity,"⌄ باز کن","⌄ Open");textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);setPadding(14,8,14,8);background=Design3D.pill(this@ChartsActivity);elevation=Design3D.dp(this@ChartsActivity,5).toFloat()}
+  header.addView(titles);header.addView(chevron)
+  body.visibility=View.GONE
+  header.setOnClickListener{
+   val opening=body.visibility!=View.VISIBLE
+   body.visibility=if(opening)View.VISIBLE else View.GONE
+   chevron.text=if(opening)LanguageCalendar.text(this@ChartsActivity,"⌃ ببند","⌃ Close") else LanguageCalendar.text(this@ChartsActivity,"⌄ باز کن","⌄ Open")
+   if(opening){body.alpha=0f;body.translationY=Design3D.dp(this@ChartsActivity,14).toFloat();body.animate().alpha(1f).translationY(0f).setDuration(300).start()}
   }
-  card.addView(box);return card
+  box.addView(header);box.addView(body);card.addView(box);return card
+ }
+ private fun detailRow(label:String,value:Long,maxValue:Long):LinearLayout{
+  val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,3,0,3)}
+  row.addView(TextView(this).apply{text=label;setTextColor(Color.argb(220,255,255,255));textSize=9f;layoutParams=LinearLayout.LayoutParams(Design3D.dp(this@ChartsActivity,64),-2)})
+  row.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000;progress=((value.toDouble()/maxValue.coerceAtLeast(1L))*1000).toInt().coerceIn(0,1000);progressTintList=ColorStateList.valueOf(Color.WHITE);progressBackgroundTintList=ColorStateList.valueOf(Color.argb(70,255,255,255));layoutParams=LinearLayout.LayoutParams(0,Design3D.dp(this@ChartsActivity,9),1f).apply{setMargins(6,3,6,3)}})
+  row.addView(TextView(this).apply{text=format(value);setTextColor(Color.argb(220,255,255,255));textSize=9f})
+  return row
+ }
+ private fun createHourly(values:List<Long>):CardView{
+  val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,10,0,0)}
+  body.addView(SmoothChartView(this).apply{this.values=values;lineColor=Color.WHITE;formatValue={format(it)};layoutParams=LinearLayout.LayoutParams(-1,Design3D.dp(this@ChartsActivity,190))})
+  val maxValue=values.maxOrNull()?.coerceAtLeast(1L)?:1L
+  values.forEachIndexed{h,v->body.addView(detailRow(String.format(Locale.US,"%02d:00",h),v,maxValue))}
+  return collapsibleCard(LanguageCalendar.text(this,"⏱ مصرف ساعتی امروز","⏱ Today's hourly usage"),LanguageCalendar.text(this,"مجموع امروز: ","Today total: ")+format(values.sum()),8,body)
  }
  private fun createChart(title:String,data:List<Long>):CardView{
-  val card=CardView(this).apply{radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}}
-  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18)}
-  box.addView(TextView(this).apply{text=title;textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ThemeManager.color(this@ChartsActivity, "text"))})
+  val isMobile=title=="سیم‌کارت"
+  val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,10,0,0)}
+  body.addView(SmoothChartView(this).apply{values=data;lineColor=Color.WHITE;formatValue={format(it)};layoutParams=LinearLayout.LayoutParams(-1,Design3D.dp(this@ChartsActivity,190))})
   val maxValue=data.maxOrNull()?.coerceAtLeast(1L)?:1L
   data.indices.forEach{i->
-   val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,3,0,3)}
    val offset=i-(data.size-1)
-   row.addView(TextView(this).apply{text=when(mode){0->if(offset==0)LanguageCalendar.text(this@ChartsActivity, "امروز", "Today") else if(LanguageCalendar.isEnglish(this@ChartsActivity)) (-offset).toString()+" days ago" else (-offset).toString()+" روز پیش";1->LanguageCalendar.monthYear(this@ChartsActivity, monthDate(offset).time);else->LanguageCalendar.year(this@ChartsActivity, yearDate(offset).time)};textSize=8f;setTextColor(ThemeManager.color(this@ChartsActivity, "muted"));layoutParams=LinearLayout.LayoutParams(62,-2)})
-   row.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply{max=1000;progress=((data[i].toDouble()/maxValue)*1000).toInt().coerceIn(0,1000);progressTintList=ColorStateList.valueOf(ThemeManager.color(this@ChartsActivity, if (title == "سیم‌کارت") "download" else "upload"));progressBackgroundTintList=ColorStateList.valueOf(ThemeManager.color(this@ChartsActivity, "background"));layoutParams=LinearLayout.LayoutParams(0,14,1f).apply{setMargins(4,0,4,0)}})
-   row.addView(TextView(this).apply{text=format(data[i]);textSize=8f;setTextColor(ThemeManager.color(this@ChartsActivity, "muted"))})
-   box.addView(row)
+   val label=when(mode){0->if(offset==0)LanguageCalendar.text(this@ChartsActivity,"امروز","Today") else if(LanguageCalendar.isEnglish(this@ChartsActivity)) (-offset).toString()+" days ago" else (-offset).toString()+" روز پیش";1->LanguageCalendar.monthYear(this@ChartsActivity,monthDate(offset).time);else->LanguageCalendar.year(this@ChartsActivity,yearDate(offset).time)}
+   body.addView(detailRow(label,data[i],maxValue))
   }
-  card.addView(box);return card
+  val shownTitle=if(isMobile)LanguageCalendar.text(this,"📶 سیم‌کارت","📶 Mobile") else LanguageCalendar.text(this,"📡 وای‌فای","📡 Wi-Fi")
+  return collapsibleCard(shownTitle,LanguageCalendar.text(this,"مجموع بازه: ","Range total: ")+format(data.sum()),if(isMobile)0 else 4,body)
  }
- private fun insights(snapshot:Snapshot,selectedMode:Int)=CardView(this).apply{
-  radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,18)}
+ private fun insights(snapshot:Snapshot,selectedMode:Int):CardView{
   val combined=snapshot.mobile.indices.map{snapshot.mobile[it]+snapshot.wifi[it]}
   val total=combined.sum()
   val average=if(combined.isNotEmpty())total/combined.size else 0L
@@ -143,20 +161,21 @@ class ChartsActivity:AppCompatActivity(){
   val mobileShare=if(total>0)mobileTotal.toDouble()*100.0/total else 0.0
   val busiestHour=if(snapshot.hourly.isNotEmpty())snapshot.hourly.indices.maxByOrNull{snapshot.hourly[it]} else null
   val hourLine=if(busiestHour!=null)LanguageCalendar.text(this@ChartsActivity, "\n⏰ پرمصرف‌ترین ساعت امروز: "+String.format(Locale.US,"%02d:00",busiestHour)+" • "+format(snapshot.hourly[busiestHour]), "\n⏰ Busiest hour today: "+String.format(Locale.US,"%02d:00",busiestHour)+" • "+format(snapshot.hourly[busiestHour])) else ""
-  addView(TextView(context).apply{
+  val body=TextView(this).apply{
    text=LanguageCalendar.text(this@ChartsActivity,
-    "💡 بینش این نمودار\nمجموع بازه: "+format(total)+"\nمیانگین هر دوره: "+format(average)+"\n🏆 رکورد مصرف: "+peakLabel+" • "+format(peak)+"\n⚖️ سهم سیم‌کارت: "+String.format(Locale.US,"%.0f",mobileShare)+"٪ • سهم وای‌فای: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"٪"+hourLine,
-    "💡 Chart insights\nRange total: "+format(total)+"\nAverage per period: "+format(average)+"\n🏆 Peak usage: "+peakLabel+" • "+format(peak)+"\n⚖️ Mobile share: "+String.format(Locale.US,"%.0f",mobileShare)+"% • Wi-Fi share: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"%"+hourLine)
-   textSize=14f;setTextColor(ThemeManager.color(this@ChartsActivity, "text"));setPadding(18,18,18,18)
-  })
+    "بینش این نمودار\nمجموع بازه: "+format(total)+"\nمیانگین هر دوره: "+format(average)+"\n🏆 رکورد مصرف: "+peakLabel+" • "+format(peak)+"\n⚖️ سهم سیم‌کارت: "+String.format(Locale.US,"%.0f",mobileShare)+"٪ • سهم وای‌فای: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"٪"+hourLine,
+    "Chart insights\nRange total: "+format(total)+"\nAverage per period: "+format(average)+"\n🏆 Peak usage: "+peakLabel+" • "+format(peak)+"\n⚖️ Mobile share: "+String.format(Locale.US,"%.0f",mobileShare)+"% • Wi-Fi share: "+String.format(Locale.US,"%.0f",100.0-mobileShare)+"%"+hourLine)
+   textSize=14f;setTextColor(Color.WHITE);setPadding(0,12,0,4)
+  }
+  return collapsibleCard(LanguageCalendar.text(this,"💡 بینش این نمودار","💡 Chart insights"),LanguageCalendar.text(this,"مجموع بازه: ","Range total: ")+format(total),1,body)
  }
- private fun summary(snapshot:Snapshot)=CardView(this).apply{
-  radius=Design3D.dp(context,24).toFloat();cardElevation=Design3D.dp(context,16).toFloat();maxCardElevation=Design3D.dp(context,24).toFloat();setCardBackgroundColor(Color.TRANSPARENT); background = Design3D.glass(context, 24);layoutParams=LinearLayout.LayoutParams(-1,-2)
+ private fun summary(snapshot:Snapshot):CardView{
   val current=snapshot.currentMobile+snapshot.currentWifi
   val prior=snapshot.previousTotal
   val change=if(prior>0)((current-prior).toDouble()/prior*100.0) else 0.0
   val comparison=if(prior<=0)LanguageCalendar.text(this, "برای بازه قبلی داده کافی نیست", "Not enough data for the previous period") else if(LanguageCalendar.isEnglish(this@ChartsActivity)) String.format(Locale.US,"Change from previous period: %.0f%% %s",kotlin.math.abs(change),if(change>=0)"higher" else "lower") else String.format(Locale.US,"تغییر نسبت به بازه قبل: %.0f%% %s",kotlin.math.abs(change),if(change>=0)"بیشتر" else "کمتر")
-  addView(TextView(context).apply{text=if(LanguageCalendar.isEnglish(this@ChartsActivity)) "Current vs previous period\nMobile: "+format(snapshot.currentMobile)+"\nWi-Fi: "+format(snapshot.currentWifi)+"\nCurrent total: "+format(current)+"\nPrevious total: "+format(prior)+"\n"+comparison else "مقایسه بازه فعلی با بازه قبل\nسیم‌کارت: "+format(snapshot.currentMobile)+"\nWi‑Fi: "+format(snapshot.currentWifi)+"\nمجموع فعلی: "+format(current)+"\nمجموع بازه قبل: "+format(prior)+"\n"+comparison;textSize=14f;setTextColor(ThemeManager.color(this@ChartsActivity, "text"));setPadding(18,18,18,18)})
+  val body=TextView(this).apply{text=if(LanguageCalendar.isEnglish(this@ChartsActivity)) "Current vs previous period\nMobile: "+format(snapshot.currentMobile)+"\nWi-Fi: "+format(snapshot.currentWifi)+"\nCurrent total: "+format(current)+"\nPrevious total: "+format(prior)+"\n"+comparison else "مقایسه بازه فعلی با بازه قبل\nسیم‌کارت: "+format(snapshot.currentMobile)+"\nWi‑Fi: "+format(snapshot.currentWifi)+"\nمجموع فعلی: "+format(current)+"\nمجموع بازه قبل: "+format(prior)+"\n"+comparison;textSize=14f;setTextColor(Color.WHITE);setPadding(0,12,0,4)}
+  return collapsibleCard(LanguageCalendar.text(this,"⚖️ مقایسه با بازه قبل","⚖️ Compared with previous period"),LanguageCalendar.text(this,"مجموع فعلی: ","Current total: ")+format(current),2,body)
  }
  private fun query(m:NetworkStatsManager,t:Int,s:Long,e:Long):Long=try{val x=m.querySummary(t,null,s,e);val b=NetworkStats.Bucket();var z=0L;while(x.hasNextBucket()){x.getNextBucket(b);z+=b.rxBytes+b.txBytes};x.close();z}catch(_:Exception){0L}
  private fun dayRange(o:Int):Pair<Long,Long>{val c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,o);c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);val s=c.timeInMillis;c.add(Calendar.DAY_OF_YEAR,1);return Pair(s,c.timeInMillis)}
